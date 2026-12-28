@@ -5,6 +5,7 @@ Laat exports van een Bioanalyzer, TapeStation of Fragment Analyzer zien als gel 
 *English: a viewer for Bioanalyzer, TapeStation and Fragment Analyzer exports, offline in your browser. Use the English button at the top right.*
 
 <!-- screenshots:start -->
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png"><img src="docs/screenshots/overview.png" alt="Het voorbeeld in Fragmentlezer" width="1200"></picture>
 <!-- screenshots:end -->
 
 ## Gebruiken
