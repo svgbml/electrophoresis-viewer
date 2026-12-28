@@ -1,0 +1,88 @@
+/* A gel on film: black, white and grey, with one red laser line that crosses the gel and the traces at the same size. */
+:root { color-scheme:light dark;
+  --bench:light-dark(#e4e8eb,#1f2428); --film:light-dark(#fff,#14171a); --ink:light-dark(#15191d,#eceff1); --dim:light-dark(#545d66,#a5aeb6); --rule:light-dark(#c3cad0,#3f474f);
+  --laser:light-dark(#c22a12,#ff7a61); --act:light-dark(#15191d,#eceff1); --act-ink:light-dark(#fff,#15191d); --warn:light-dark(#8a4300,#ffb870);
+  --head:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--bench); font:15px/1.5 "Segoe UI","Helvetica Neue",system-ui,sans-serif }
+[hidden] { display:none !important }
+h1, h2, h3 { font-family:var(--head); font-weight:600; margin:0; line-height:1.15; overflow-wrap:anywhere }
+h1 { font-size:1.5rem }
+h2 { font-size:1.3rem }
+h3 { font-size:1.05rem }
+p, ul { margin:0; max-width:75ch }
+ul { padding-left:1.1rem; display:grid; gap:.4rem }
+a { color:inherit }
+button, .file, select, input[type=text] { font:inherit; min-height:44px; padding:.35rem .9rem; border:1px solid var(--rule); border-radius:2px; background:var(--film); color:var(--ink) }
+button, .file, select { cursor:pointer }
+button:hover, .file:hover { border-color:var(--ink) }
+button:disabled { color:var(--dim); border-style:dashed; cursor:not-allowed }
+.act, .file { background:var(--act); border-color:var(--act); color:var(--act-ink); font-weight:600 }
+:focus-visible, .file:focus-within { outline:3px solid var(--laser); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center }
+.pick { display:inline-flex; gap:.5rem; align-items:center }
+.check { display:flex; gap:.5rem; align-items:center; min-height:44px; cursor:pointer }
+.check input { width:1.2rem; height:1.2rem }
+.dim { color:var(--dim) }
+.warn { color:var(--warn) }
+
+header { display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; align-items:center; padding:.75rem clamp(1rem,3vw,2rem); background:var(--film); border-bottom:1px solid var(--rule) }
+header h1 { margin-right:.5rem }
+.file { position:relative; display:inline-flex; align-items:center }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+#runBox { min-width:0; flex:0 1 auto }
+#run { min-width:0; max-width:min(26rem,60vw) }
+.tools { margin-left:auto; display:flex; flex-wrap:wrap; gap:.5rem }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem clamp(1rem,3vw,2rem); background:var(--film); border-bottom:3px solid var(--laser) }
+#update p { flex:1 1 18rem }
+
+main { padding:1rem clamp(1rem,3vw,2rem) 3rem; display:grid; gap:.75rem; min-width:0 }
+#start { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:2.5rem 4rem; padding:clamp(1rem,6vh,4rem) 0; align-items:end }
+#start > div { display:grid; gap:1.1rem }
+#start h2 { font-size:clamp(2rem,4.5vw,3.4rem); line-height:1.04; max-width:15ch }
+.lead { font-size:1.12rem }
+#status:empty { display:none }
+#notes { padding:.7rem 1rem .7rem 2rem; background:var(--film); border-left:4px solid var(--warn); max-width:none }
+#work { display:grid; gap:.9rem; min-width:0 }
+.controls { align-items:center }
+fieldset { border:0; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:.5rem .75rem; align-items:center; min-width:0 }
+legend { float:left; padding:0; font-weight:600 }
+fieldset input { width:5.5rem }
+#regionHelp { flex-basis:auto }
+#contrast { accent-color:var(--ink); width:8rem; min-height:44px }
+
+#bench { position:relative; display:grid; grid-template-columns:minmax(0,auto) 58px minmax(150px,1fr); background:var(--film); padding:.5rem 0 .75rem .75rem; min-width:0; overflow:hidden }
+#gelScroll { overflow-x:auto; overflow-y:hidden; min-width:0 }
+#gel svg, #axis svg, #trace svg { display:block }
+#gel { cursor:pointer }
+#trace { cursor:crosshair; min-width:0 }
+#laser { position:absolute; left:0; right:0; height:0; border-top:1.5px solid var(--laser); pointer-events:none }
+#readout { min-height:1.5em; font-variant-numeric:tabular-nums }
+
+.head { display:flex; flex-wrap:wrap; gap:.6rem 1.5rem; align-items:center; justify-content:space-between }
+#reportBox { display:grid; gap:.9rem; min-width:0 }
+#work > h2, #reportBox, .head { margin-top:.6rem }
+.scroll { overflow:auto; background:var(--film); min-width:0 }
+.tall { max-height:27rem }
+table { border-collapse:collapse; width:100% }
+th, td { text-align:left; padding:.4rem .8rem; font-weight:400; vertical-align:top }
+thead th { position:sticky; top:0; background:var(--film); font-weight:600; white-space:nowrap; box-shadow:0 1px 0 var(--ink) }
+tbody tr + tr { border-top:1px solid var(--rule) }
+td.name { min-width:10.5rem }
+td.long { min-width:16rem }
+.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap }
+.key { display:inline-block; width:1.1rem; height:.35rem; margin-right:.5rem; vertical-align:middle }
+.lane { display:inline-flex; align-items:center; gap:.6rem; min-height:28px; cursor:pointer }
+.lane input { width:1.15rem; height:1.15rem; flex:none; accent-color:var(--ink) }
+
+#hint { position:fixed; inset:0; display:grid; place-items:center; background:color-mix(in srgb,var(--film) 88%,transparent); font:600 2rem var(--head); border:6px solid var(--laser); z-index:9 }
+dialog { max-width:44rem; width:calc(100% - 2rem); border:1px solid var(--rule); background:var(--film); color:var(--ink); padding:1.5rem }
+dialog[open] { display:grid; gap:.9rem }
+dialog::backdrop { background:#000a }
+@media (max-width:640px) {
+  .tools { margin-left:0 }
+  #bench { grid-template-columns:minmax(0,46%) 50px minmax(0,1fr); padding-left:.5rem }
+  h1 { font-size:1.3rem }
+}

@@ -1,0 +1,8 @@
+{
+  "build": "node build.js",
+  "page": "dist/Electrophoresis-Viewer.html",
+  "dark": true,
+  "shots": [
+    { "name": "overview", "alt": "Het voorbeeld in Fragmentlezer", "steps": [{ "click": "#example" }] }
+  ]
+}

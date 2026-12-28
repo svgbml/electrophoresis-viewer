@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP -->
+<title>Fragmentlezer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-t="app"></h1>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" multiple accept=".xml,.csv,.gz,.zip,.xad"></label>
+  <label id="runBox" class="pick" hidden><span data-t="run"></span><select id="run"></select></label>
+  <div class="tools">
+    <button type="button" id="clear" data-t="clear"></button>
+    <button type="button" id="help" data-t="help"></button>
+    <button type="button" id="lang"></button>
+  </div>
+</header>
+<div id="update" role="status" hidden>
+  <p id="updateText"></p>
+  <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+  <button type="button" id="updateLater" data-t="updateLater"></button>
+</div>
+<main>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p class="lead" data-t="startText"></p>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><span class="dim" data-t="privacy"></span></div>
+    </div>
+    <div>
+      <h3 data-t="whichTitle"></h3>
+      <ul id="which"></ul>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+  <ul id="notes" hidden></ul>
+  <section id="work" hidden>
+    <p id="meta" class="dim"></p>
+    <div class="row controls" id="controls">
+      <label class="pick"><span data-t="scale"></span><select id="scale"></select></label>
+      <label class="pick"><span data-t="contrast"></span><input type="range" id="contrast" min="0" max="100" value="35"></label>
+      <fieldset>
+        <legend data-t="regionTitle"></legend>
+        <label class="pick"><span data-t="from"></span><input type="text" inputmode="numeric" id="from" size="6" aria-describedby="regionHelp"></label>
+        <label class="pick"><span data-t="to"></span><input type="text" inputmode="numeric" id="to" size="6" aria-describedby="regionHelp"></label>
+        <button type="button" id="zoom" data-t="zoom"></button>
+        <button type="button" id="regionClear" data-t="regionClear"></button>
+        <button type="button" id="whole" data-t="whole" hidden></button>
+        <p id="regionHelp" class="dim"></p>
+      </fieldset>
+    </div>
+    <div id="bench">
+      <div id="gelScroll" tabindex="0"><div id="gel"></div></div>
+      <div id="axis"></div>
+      <div id="trace"></div>
+      <div id="laser" hidden></div>
+    </div>
+    <p id="readout" class="dim"></p>
+    <div class="head"><h2 data-t="samplesTitle"></h2><button type="button" id="none" data-t="none"></button></div>
+    <div class="scroll tall" tabindex="0"><table id="samples"></table></div>
+    <p class="dim" id="ownNote" data-t="ownNote"></p>
+    <p class="warn" id="above" hidden></p>
+    <h2 data-t="peaksTitle"></h2>
+    <p id="peaksNone" class="dim"></p>
+    <div class="scroll tall" tabindex="0" id="peaksBox"><table id="peaks"></table></div>
+    <div id="reportBox" hidden>
+      <h2 data-t="reportTitle"></h2>
+      <div class="scroll tall" tabindex="0"><table id="report"></table></div>
+    </div>
+    <h2 data-t="saveTitle"></h2>
+    <div class="row">
+      <label class="pick"><span data-t="figure"></span><select id="figKind"></select></label>
+      <button type="button" id="savePng" class="act">PNG</button>
+      <button type="button" id="saveSvg" class="act">SVG</button>
+    </div>
+    <div class="row">
+      <button type="button" id="samplesCsv" data-t="samplesCsv"></button>
+      <button type="button" id="peaksCsv" data-t="peaksCsv"></button>
+      <button type="button" id="signalCsv" data-t="signalCsv"></button>
+    </div>
+  </section>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <label class="pick"><span data-t="theme"></span><select id="theme"></select></label>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script src="tool.js"></script>
+<script src="kit-text.js"></script>
+<script src="kit.js"></script>
+<script src="read.js"></script>
+<script src="calc.js"></script>
+<script src="figure.js"></script>
+<script src="example.js"></script>
+<script src="text.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
