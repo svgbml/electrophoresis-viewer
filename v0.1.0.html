@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src https://raw.githubusercontent.com/svgbml/electrophoresis-viewer/program/; form-action 'none'; base-uri 'none'">
+<title>Fragmentlezer</title>
+<link rel="icon" href="data:,">
+<style>
+/* A gel on film: black, white and grey, with one red laser line that crosses the gel and the traces at the same size. */
+:root { color-scheme:light dark;
+  --bench:light-dark(#e4e8eb,#1f2428); --film:light-dark(#fff,#14171a); --ink:light-dark(#15191d,#eceff1); --dim:light-dark(#545d66,#a5aeb6); --rule:light-dark(#c3cad0,#3f474f);
+  --laser:light-dark(#c22a12,#ff7a61); --act:light-dark(#15191d,#eceff1); --act-ink:light-dark(#fff,#15191d); --warn:light-dark(#8a4300,#ffb870);
+  --head:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif }
+:root[data-theme=light] { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:var(--bench); font:15px/1.5 "Segoe UI","Helvetica Neue",system-ui,sans-serif }
+[hidden] { display:none !important }
+h1, h2, h3 { font-family:var(--head); font-weight:600; margin:0; line-height:1.15; overflow-wrap:anywhere }
+h1 { font-size:1.5rem }
+h2 { font-size:1.3rem }
+h3 { font-size:1.05rem }
+p, ul { margin:0; max-width:75ch }
+ul { padding-left:1.1rem; display:grid; gap:.4rem }
+a { color:inherit }
+button, .file, select, input[type=text] { font:inherit; min-height:44px; padding:.35rem .9rem; border:1px solid var(--rule); border-radius:2px; background:var(--film); color:var(--ink) }
+button, .file, select { cursor:pointer }
+button:hover, .file:hover { border-color:var(--ink) }
+button:disabled { color:var(--dim); border-style:dashed; cursor:not-allowed }
+.act, .file { background:var(--act); border-color:var(--act); color:var(--act-ink); font-weight:600 }
+:focus-visible, .file:focus-within { outline:3px solid var(--laser); outline-offset:2px }
+.row { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center }
+.pick { display:inline-flex; gap:.5rem; align-items:center }
+.check { display:flex; gap:.5rem; align-items:center; min-height:44px; cursor:pointer }
+.check input { width:1.2rem; height:1.2rem }
+.dim { color:var(--dim) }
+.warn { color:var(--warn) }
+
+header { display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; align-items:center; padding:.75rem clamp(1rem,3vw,2rem); background:var(--film); border-bottom:1px solid var(--rule) }
+header h1 { margin-right:.5rem }
+.file { position:relative; display:inline-flex; align-items:center }
+.file input { position:absolute; opacity:0; width:1px; height:1px }
+#runBox { min-width:0; flex:0 1 auto }
+#run { min-width:0; max-width:min(26rem,60vw) }
+.tools { margin-left:auto; display:flex; flex-wrap:wrap; gap:.5rem }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem clamp(1rem,3vw,2rem); background:var(--film); border-bottom:3px solid var(--laser) }
+#update p { flex:1 1 18rem }
+
+main { padding:1rem clamp(1rem,3vw,2rem) 3rem; display:grid; gap:.75rem; min-width:0 }
+#start { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:2.5rem 4rem; padding:clamp(1rem,6vh,4rem) 0; align-items:end }
+#start > div { display:grid; gap:1.1rem }
+#start h2 { font-size:clamp(2rem,4.5vw,3.4rem); line-height:1.04; max-width:15ch }
+.lead { font-size:1.12rem }
+#status:empty { display:none }
+#notes { padding:.7rem 1rem .7rem 2rem; background:var(--film); border-left:4px solid var(--warn); max-width:none }
+#work { display:grid; gap:.9rem; min-width:0 }
+.controls { align-items:center }
+fieldset { border:0; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:.5rem .75rem; align-items:center; min-width:0 }
+legend { float:left; padding:0; font-weight:600 }
+fieldset input { width:5.5rem }
+#regionHelp { flex-basis:auto }
+#contrast { accent-color:var(--ink); width:8rem; min-height:44px }
+
+#bench { position:relative; display:grid; grid-template-columns:minmax(0,auto) 58px minmax(150px,1fr); background:var(--film); padding:.5rem 0 .75rem .75rem; min-width:0; overflow:hidden }
+#gelScroll { overflow-x:auto; overflow-y:hidden; min-width:0 }
+#gel svg, #axis svg, #trace svg { display:block }
+#gel { cursor:pointer }
+#trace { cursor:crosshair; min-width:0 }
+#laser { position:absolute; left:0; right:0; height:0; border-top:1.5px solid var(--laser); pointer-events:none }
+#readout { min-height:1.5em; font-variant-numeric:tabular-nums }
+
+.head { display:flex; flex-wrap:wrap; gap:.6rem 1.5rem; align-items:center; justify-content:space-between }
+#reportBox { display:grid; gap:.9rem; min-width:0 }
+#work > h2, #reportBox, .head { margin-top:.6rem }
+.scroll { overflow:auto; background:var(--film); min-width:0 }
+.tall { max-height:27rem }
+table { border-collapse:collapse; width:100% }
+th, td { text-align:left; padding:.4rem .8rem; font-weight:400; vertical-align:top }
+thead th { position:sticky; top:0; background:var(--film); font-weight:600; white-space:nowrap; box-shadow:0 1px 0 var(--ink) }
+tbody tr + tr { border-top:1px solid var(--rule) }
+td.name { min-width:10.5rem }
+td.long { min-width:16rem }
+.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap }
+.key { display:inline-block; width:1.1rem; height:.35rem; margin-right:.5rem; vertical-align:middle }
+.lane { display:inline-flex; align-items:center; gap:.6rem; min-height:28px; cursor:pointer }
+.lane input { width:1.15rem; height:1.15rem; flex:none; accent-color:var(--ink) }
+
+#hint { position:fixed; inset:0; display:grid; place-items:center; background:color-mix(in srgb,var(--film) 88%,transparent); font:600 2rem var(--head); border:6px solid var(--laser); z-index:9 }
+dialog { max-width:44rem; width:calc(100% - 2rem); border:1px solid var(--rule); background:var(--film); color:var(--ink); padding:1.5rem }
+dialog[open] { display:grid; gap:.9rem }
+dialog::backdrop { background:#000a }
+@media (max-width:640px) {
+  .tools { margin-left:0 }
+  #bench { grid-template-columns:minmax(0,46%) 50px minmax(0,1fr); padding-left:.5rem }
+  h1 { font-size:1.3rem }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="app"></h1>
+  <label class="file"><span data-t="choose"></span><input type="file" id="files" multiple accept=".xml,.csv,.gz,.zip,.xad"></label>
+  <label id="runBox" class="pick" hidden><span data-t="run"></span><select id="run"></select></label>
+  <div class="tools">
+    <button type="button" id="clear" data-t="clear"></button>
+    <button type="button" id="help" data-t="help"></button>
+    <button type="button" id="lang"></button>
+  </div>
+</header>
+<div id="update" role="status" hidden>
+  <p id="updateText"></p>
+  <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+  <button type="button" id="updateLater" data-t="updateLater"></button>
+</div>
+<main>
+  <section id="start">
+    <div>
+      <h2 data-t="startTitle"></h2>
+      <p class="lead" data-t="startText"></p>
+      <div class="row"><button type="button" id="example" class="act" data-t="example"></button><span class="dim" data-t="privacy"></span></div>
+    </div>
+    <div>
+      <h3 data-t="whichTitle"></h3>
+      <ul id="which"></ul>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+  <ul id="notes" hidden></ul>
+  <section id="work" hidden>
+    <p id="meta" class="dim"></p>
+    <div class="row controls" id="controls">
+      <label class="pick"><span data-t="scale"></span><select id="scale"></select></label>
+      <label class="pick"><span data-t="contrast"></span><input type="range" id="contrast" min="0" max="100" value="35"></label>
+      <fieldset>
+        <legend data-t="regionTitle"></legend>
+        <label class="pick"><span data-t="from"></span><input type="text" inputmode="numeric" id="from" size="6" aria-describedby="regionHelp"></label>
+        <label class="pick"><span data-t="to"></span><input type="text" inputmode="numeric" id="to" size="6" aria-describedby="regionHelp"></label>
+        <button type="button" id="zoom" data-t="zoom"></button>
+        <button type="button" id="regionClear" data-t="regionClear"></button>
+        <button type="button" id="whole" data-t="whole" hidden></button>
+        <p id="regionHelp" class="dim"></p>
+      </fieldset>
+    </div>
+    <div id="bench">
+      <div id="gelScroll" tabindex="0"><div id="gel"></div></div>
+      <div id="axis"></div>
+      <div id="trace"></div>
+      <div id="laser" hidden></div>
+    </div>
+    <p id="readout" class="dim"></p>
+    <div class="head"><h2 data-t="samplesTitle"></h2><button type="button" id="none" data-t="none"></button></div>
+    <div class="scroll tall" tabindex="0"><table id="samples"></table></div>
+    <p class="dim" id="ownNote" data-t="ownNote"></p>
+    <p class="warn" id="above" hidden></p>
+    <h2 data-t="peaksTitle"></h2>
+    <p id="peaksNone" class="dim"></p>
+    <div class="scroll tall" tabindex="0" id="peaksBox"><table id="peaks"></table></div>
+    <div id="reportBox" hidden>
+      <h2 data-t="reportTitle"></h2>
+      <div class="scroll tall" tabindex="0"><table id="report"></table></div>
+    </div>
+    <h2 data-t="saveTitle"></h2>
+    <div class="row">
+      <label class="pick"><span data-t="figure"></span><select id="figKind"></select></label>
+      <button type="button" id="savePng" class="act">PNG</button>
+      <button type="button" id="saveSvg" class="act">SVG</button>
+    </div>
+    <div class="row">
+      <button type="button" id="samplesCsv" data-t="samplesCsv"></button>
+      <button type="button" id="peaksCsv" data-t="peaksCsv"></button>
+      <button type="button" id="signalCsv" data-t="signalCsv"></button>
+    </div>
+  </section>
+</main>
+<div id="hint" hidden data-t="release"></div>
+<dialog id="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle" data-t="help"></h2>
+  <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
+  <h3 data-t="networkTitle"></h3><p id="network"></p>
+  <label class="pick"><span data-t="theme"></span><select id="theme"></select></label>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
+  <form method="dialog"><button class="act" data-t="close"></button></form>
+</dialog>
+<script>
+'use strict';
+// Everything that differs per tool and is needed in more than one place.
+const TOOL = {
+  id: 'electrophoresis-viewer',          // name of the repository; also the prefix for everything stored in the browser
+  version: '0.1.0',      // the release gets the same number, with a v in front
+  file: 'Electrophoresis-Viewer.html',      // the finished program in dist/
+  connect: [],  // addresses the tool gets data from; if empty, the browser blocks all internet once a file is open
+};
+if (typeof module !== 'undefined') module.exports = TOOL;
+</script>
+<script>
+'use strict';
+// Texts of the shared parts. The texts of the tool itself are in text.js; a text there with the same name wins.
+globalThis.KIT_TEXT = {
+  nl: {
+    other: 'English', help: 'Uitleg', close: 'Sluiten', clear: 'Leegmaken', release: 'Laat los om te openen', limitsTitle: 'Waar je op moet letten',
+    theme: 'Weergave', theme_system: 'Zoals het apparaat', theme_light: 'Licht', theme_dark: 'Donker',
+    networkTitle: 'Internet', networkSealed: 'Je bestanden blijven op je eigen computer. Zodra je een bestand opent, blokkeert de browser elke verbinding, tot je op Leegmaken klikt.',
+    networkOther: 'Het programma haalt gegevens op bij: {hosts}.', networkUpdates: 'Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is.', versionNow: 'Dit is versie {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Feedback geven op GitHub', feedbackText: 'Opent een bericht op GitHub met alleen de naam en versie van dit programma, je browser en de taal al ingevuld. Je leest het na en verstuurt het zelf. Daarvoor heb je een GitHub-account nodig, en iedereen kan het bericht lezen.',
+    feedbackWhat: '**Wat gaat er mis, of wat mis je?**', feedbackBefore: '**Wat deed je vlak daarvoor?**', feedbackPublic: '_Iedereen kan dit lezen. Zet er geen zaakgegevens, namen of eigen bestanden in._',
+    feedbackLang: 'Nederlands', feedbackFile: 'geopend als bestand', feedbackWeb: 'geopend op een website',
+    progressOpen: 'Naar mijn voortgang', progressText: 'zet deze totalen op één pagina met die van de andere oefentools. Ze blijven in je browser.',
+    updateNew: 'Versie {v} staat klaar; je gebruikt {now}. Klik op Bijwerken en kies dit programmabestand om het te vervangen.',
+    updateInstall: 'Bijwerken', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Zoek nu', updateAuto: 'Elke dag automatisch naar updates zoeken', updatePage: 'Alle versies op GitHub',
+    updateBusy: 'Bezig met zoeken.', updateNone: 'Je hebt de nieuwste versie.', updateFail: 'Zoeken lukte niet. Controleer je internetverbinding of probeer het later opnieuw.',
+    updateSealed: 'Er is een bestand open, dus internet is geblokkeerd. Klik eerst op Leegmaken.',
+    updateSaved: 'Versie {v} staat bij je downloads. Open dat bestand; het oude kun je weggooien.', updateWriteFail: 'Vervangen lukte niet. Download versie {v} via Uitleg, Alle versies op GitHub.',
+    updateDone: 'Bijgewerkt naar versie {v}.', updateElsewhere: 'Versie {v} is opgeslagen, maar dit is nog het oude bestand. Open het nieuwe.',
+  },
+  en: {
+    other: 'Nederlands', help: 'Help', close: 'Close', clear: 'Clear', release: 'Release to open', limitsTitle: 'Keep in mind',
+    theme: 'Appearance', theme_system: 'Same as device', theme_light: 'Light', theme_dark: 'Dark',
+    networkTitle: 'Internet', networkSealed: 'Your files stay on your own computer. As soon as you open a file, the browser blocks every connection, until you click Clear.',
+    networkOther: 'The program gets data from: {hosts}.', networkUpdates: 'The downloaded program asks GitHub at most once a day whether there is a new version.', versionNow: 'This is version {v}.',
+    feedbackTitle: 'Feedback', feedbackOpen: 'Give feedback on GitHub', feedbackText: 'Opens a message on GitHub with only the name and version of this program, your browser and the language filled in. You read it and send it yourself. You need a GitHub account for that, and everyone can read the message.',
+    feedbackWhat: '**What goes wrong, or what is missing?**', feedbackBefore: '**What did you do just before that?**', feedbackPublic: '_Everyone can read this. Do not include case data, names or your own files._',
+    feedbackLang: 'English', feedbackFile: 'opened as a file', feedbackWeb: 'opened on a website',
+    progressOpen: 'To my progress', progressText: 'puts these totals on one page with those of the other practice tools. They stay in your browser.',
+    updateNew: 'Version {v} is ready; you are using {now}. Click Update and choose this program file to replace it.',
+    updateInstall: 'Update', updateLater: 'Later', updateTitle: 'Updates', updateCheck: 'Check now', updateAuto: 'Check for updates automatically every day', updatePage: 'All versions on GitHub',
+    updateBusy: 'Checking.', updateNone: 'You have the latest version.', updateFail: 'Checking failed. Check your internet connection or try again later.',
+    updateSealed: 'A file is open, so internet is blocked. Click Clear first.',
+    updateSaved: 'Version {v} is in your downloads. Open that file; you can delete the old one.', updateWriteFail: 'Replacing failed. Download version {v} through Help, All versions on GitHub.',
+    updateDone: 'Updated to version {v}.', updateElsewhere: 'Version {v} is saved, but this is still the old file. Open the new one.',
+  },
+};
+</script>
+<script>
+'use strict';
+// Shared by all tools made from the starter kit: files, tables, language, theme, storage and updates.
+// Keep changes for one tool in app.js, so that this file stays the same everywhere.
+
+// ---------- without a screen (also used by test.js) ----------
+const Kit = {
+  // Reads comma, semicolon or tab separated text, with quotes, into rows of cells.
+  parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const first = text.split(/\r?\n/, 1)[0].replace(/"[^"]*"/g, '');
+    const sep = [';', '\t', ','].map((s) => [first.split(s).length, s]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    const endRow = () => { row.push(cell); if (row.length > 1 || row[0].trim()) rows.push(row); row = []; cell = ''; };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c !== '"') cell += c;
+        else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+      } else if (c === '"' && cell === '') quoted = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; endRow(); }
+      else cell += c;
+    }
+    if (cell || row.length) endRow();
+    return rows;
+  },
+  // Dutch Excel expects a semicolon and a decimal comma. Text that Excel would run as a formula gets an apostrophe.
+  toCsv(rows, lang) {
+    const nl = lang === 'nl', sep = nl ? ';' : ',';
+    const cell = (v) => {
+      if (typeof v === 'number') return nl ? String(v).replace('.', ',') : String(v);
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s) && Kit.number(s) === null) s = `'${s}`;
+      return /[";,\t\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    return '\uFEFF' + rows.map((r) => r.map(cell).join(sep)).join('\r\n') + '\r\n';
+  },
+  // '1.234,5', '1,234.5', '12,4' and '1e-3' become numbers; anything else becomes null.
+  // One separator is read as the decimal sign, so '1.234' is 1.234.
+  number(s) {
+    s = String(s).trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replaceAll('.', '').replace(',', '.');
+    else if (/^[+-]?\d{1,3}(,\d{3})+\.\d+$/.test(s) || /^[+-]?\d{1,3}(,\d{3}){2,}$/.test(s)) s = s.replaceAll(',', '');
+    else s = s.replace(',', '.');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  isNewer(a, b) { // is version a newer than version b?
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  },
+};
+globalThis.Kit = Kit;
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+  // ---------- storage ----------
+  // All tools on svgbml.github.io share one storage, so every key starts with the name of the tool.
+  const recall = (key, fallback = null) => { try { return JSON.parse(localStorage.getItem(`${TOOL.id}:${key}`)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(`${TOOL.id}:${key}`, JSON.stringify(value)); return true; } catch { return false; } };
+
+  // ---------- language and theme ----------
+  let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
+  const all = (key) => TEXT[lang][key] ?? KIT_TEXT[lang][key];
+  const t = (key, vars = {}) => all(key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  const num = (n, digits = 2) => (n === null ? '' : n.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: digits }));
+  const themes = ['system', 'light', 'dark'];
+  let theme = recall('theme', 'system');
+  function setTheme() {
+    if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    $('theme').value = theme;
+  }
+  function renderText() {
+    document.documentElement.lang = lang;
+    document.title = t('app');
+    document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
+    $('lang').textContent = t('other');
+    $('lang').lang = lang === 'nl' ? 'en' : 'nl';
+    $('limits').replaceChildren(...all('limits').map((x) => el('li', {}, x)));
+    $('network').textContent = [TOOL.connect.length ? t('networkOther', { hosts: TOOL.connect.map((u) => new URL(u).host).join(', ') }) : t('networkSealed'), t('networkUpdates'), t('versionNow', { v: TOOL.version })].join(' ');
+    $('theme').replaceChildren(...themes.map((x) => el('option', { value: x }, t('theme_' + x))));
+    setTheme();
+    renderFeedback();
+    renderUpdate();
+    render(); // in app.js
+  }
+
+  // ---------- files ----------
+  function download(name, content, type = 'text/csv') {
+    const a = el('a', { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  // UTF-8, or the older Windows encoding that Excel and many instruments still write.
+  async function readText(file) {
+    const bytes = await file.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  }
+  // Calls open(files) for the file button and for files dropped anywhere in the window.
+  function onFiles(open) {
+    let depth = 0;
+    const hint = (on) => { $('hint').hidden = !on; };
+    const hasFiles = (e) => e.dataTransfer?.types.includes('Files');
+    $('files').onchange = async (e) => { const list = [...e.target.files]; e.target.value = ''; if (list.length) { seal(); await open(list); } };
+    addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; hint(true); });
+    addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; hint(false); } });
+    addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+    addEventListener('drop', async (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; hint(false); const list = [...e.dataTransfer.files]; if (list.length) { seal(); await open(list); } });
+  }
+
+  // ---------- feedback ----------
+  // Fills in a new issue on GitHub. The person sees it there and sends it. Nothing from the person's files, answers or
+  // screen may go in here: only the name and version of the tool, the browser and the language.
+  function browserName(ua = navigator.userAgent) {
+    const [, name, v] = [['Edge', /Edg\w*\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]]
+      .map(([n, re]) => [re.test(ua), n, ua.match(re)?.[1]]).find(([ok]) => ok) ?? [];
+    const on = [['Android', /Android/], ['iPhone/iPad', /iPhone|iPad/], ['Windows', /Windows/], ['macOS', /Macintosh/], ['Linux', /Linux|CrOS/]].find(([, re]) => re.test(ua))?.[0];
+    return [name ? `${name} ${v}` : '?', on].filter(Boolean).join(', ');
+  }
+  function feedbackUrl() {
+    const facts = [`${TOOL.id} ${TOOL.version}`, browserName(), t('feedbackLang'), t(location.protocol === 'file:' ? 'feedbackFile' : 'feedbackWeb')];
+    const body = `${t('feedbackWhat')}\n\n\n\n${t('feedbackBefore')}\n\n\n\n${t('feedbackPublic')}\n\n---\n${facts.join('\n')}\n`;
+    return `https://github.com/svgbml/${TOOL.id}/issues/new?body=${encodeURIComponent(body)}`;
+  }
+  const feedbackBox = el('div', { id: 'feedback' }); // the kit makes this itself, so index.html needs nothing for it
+  function renderFeedback() {
+    feedbackBox.replaceChildren(el('h3', {}, t('feedbackTitle')), el('p', {}, t('feedbackText')),
+      el('p', {}, el('a', { href: feedbackUrl(), target: '_blank', rel: 'noreferrer' }, t('feedbackOpen'))));
+    if (!feedbackBox.isConnected) $('updates').before(feedbackBox);
+  }
+
+  // ---------- progress of practice tools ----------
+  // Puts a link after an element that opens the page with the results of all practice tools.
+  // parts: [[name nl, name en, right, total], ...] in whole numbers, counted since the results were last cleared.
+  // points: the numbers are points instead of questions. Call it each time the results are drawn; without results it hides.
+  // Leave out a total whose parts are in the list too, or answers count twice. The part after # is not sent to a server.
+  const bothNames = (key) => [TEXT.nl[key], TEXT.en[key]];
+  const progressBox = el('p', { id: 'progressLink' });
+  function showProgress(after, parts, points = false) {
+    const p = parts.filter((x) => x[3] > 0);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ v: 1, t: TOOL.id, k: points ? 'p' : 'n', p }))));
+    const href = `https://svgbml.github.io/#voortgang=${code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    progressBox.replaceChildren(el('a', { href, target: '_blank', rel: 'noreferrer' }, t('progressOpen')), ` ${t('progressText')}`);
+    progressBox.hidden = !p.length;
+    if (!progressBox.isConnected) after.after(progressBox);
+  }
+
+  // ---------- updates ----------
+  // The release workflow puts the newest program and latest.json on the branch "program".
+  // Only for the downloaded file: a page on the web is always the newest version.
+  const canUpdate = location.protocol === 'file:';
+  const source = `https://raw.githubusercontent.com/svgbml/${TOOL.id}/program/`;
+  const releases = `https://github.com/svgbml/${TOOL.id}/releases/latest`;
+  let updateState = null, newest = null, later = false, sealed = false; // newest: { version, bytes }, downloaded and checked
+  const get = async (name) => {
+    const r = await fetch(source + name, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(r.status);
+    return r;
+  };
+  function renderUpdate() {
+    const vars = { v: newest?.version, now: TOOL.version };
+    $('update').hidden = !newest || later;
+    $('updateText').textContent = newest ? t(updateState === 'updateSaved' || updateState === 'updateWriteFail' ? updateState : 'updateNew', vars) : '';
+    $('updates').hidden = !canUpdate;
+    $('updateAuto').checked = recall('auto', true);
+    $('updateCheck').disabled = sealed || updateState === 'updateBusy';
+    $('updatePage').href = releases;
+    $('updateState').textContent = sealed && !newest ? t('updateSealed') : updateState ? t(updateState, vars) : '';
+  }
+  async function checkUpdate() {
+    updateState = 'updateBusy';
+    renderUpdate();
+    try {
+      const { version, sha256 } = await (await get('latest.json')).json();
+      if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version');
+      remember('newest', version);
+      if (Kit.isNewer(version, TOOL.version)) {
+        const bytes = await (await get(`v${version}.html`)).arrayBuffer();
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (hash !== sha256) throw new Error('incomplete download');
+        newest = { version, bytes };
+        later = false;
+        updateState = 'updateNew';
+      } else updateState = 'updateNone';
+    } catch { updateState = 'updateFail'; } // offline, no release yet, or an incomplete download
+    remember('checked', Date.now());
+    renderUpdate();
+  }
+  // Chrome and Edge can replace the program itself; other browsers save the new file as a download.
+  async function installUpdate() {
+    const { version, bytes } = newest;
+    if (!globalThis.showSaveFilePicker) {
+      download(TOOL.file, bytes, 'text/html');
+      updateState = 'updateSaved';
+      return renderUpdate();
+    }
+    try {
+      const own = decodeURIComponent(location.pathname.split('/').pop()) || TOOL.file;
+      const handle = await showSaveFilePicker({ id: 'program', startIn: 'downloads', suggestedName: own, types: [{ accept: { 'text/html': ['.html'] } }] });
+      const out = await handle.createWritable();
+      await out.write(bytes);
+      await out.close();
+      remember('installed', version);
+      location.reload(); // the same file, now with the new version in it
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the person closed the window
+      updateState = 'updateWriteFail';
+      renderUpdate();
+    }
+  }
+  // After this the browser refuses every connection until the page is loaded again.
+  // onFiles calls it; call it yourself when private data comes in another way, such as typing or pasting.
+  function seal() {
+    if (sealed || TOOL.connect.length) return;
+    sealed = true;
+    document.head.append(el('meta', { httpEquiv: 'Content-Security-Policy', content: "connect-src 'none'" }));
+    renderUpdate();
+  }
+
+  // ---------- start ----------
+  // app.js calls this once, after it has defined render().
+  function start() {
+    $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); renderText(); };
+    $('theme').onchange = () => { theme = $('theme').value; remember('theme', theme); setTheme(); };
+    $('help').onclick = () => $('about').showModal();
+    $('clear').onclick = () => location.reload(); // empties everything and allows the update check again
+    $('updateCheck').onclick = checkUpdate;
+    $('updateInstall').onclick = installUpdate;
+    $('updateLater').onclick = () => { later = true; renderUpdate(); };
+    $('updateAuto').onchange = () => remember('auto', $('updateAuto').checked);
+    renderText();
+    const installed = recall('installed'); // set just before the restart after an update
+    if (installed) {
+      remember('installed', null);
+      $('status').textContent = installed === TOOL.version ? t('updateDone', { v: installed }) : t('updateElsewhere', { v: installed });
+      if (installed !== TOOL.version) return;
+    }
+    const known = recall('newest') || TOOL.version;
+    if (canUpdate && recall('auto', true) && (Date.now() - recall('checked', 0) > 864e5 || Kit.isNewer(known, TOOL.version))) checkUpdate();
+  }
+  Object.assign(globalThis, { $, el, recall, remember, t, num, download, readText, onFiles, seal, start, showProgress, bothNames });
+  Object.defineProperty(globalThis, 'lang', { get: () => lang });
+}
+</script>
+<script>
+'use strict';
+// Reads exports of capillary electrophoresis instruments into runs. No screen needed.
+// A lane keeps its signal (y) against a position (pos) that grows with fragment size and is aligned to the markers.
+// Layouts were worked out from public example files, with the R package bioanalyzeR (MIT) as documentation.
+const Read = {
+  // ---------- small helpers ----------
+  // A plain XML tree: { tag, text, kids }. Enough for the two instruments, and it also works without a browser.
+  xml(text) {
+    const root = { tag: '', text: '', kids: [] }, stack = [root];
+    const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
+    const plain = (s) => s.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (all, e) => (e[0] === '#' ? String.fromCodePoint(/x/i.test(e[1]) ? parseInt(e.slice(2), 16) : +e.slice(1)) : { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[e] ?? all));
+    for (let m; (m = re.exec(text));) {
+      const top = stack[stack.length - 1];
+      if (m[3]) {
+        if (m[2]) { if (stack.length < 2 || top.tag !== m[3]) throw new Error('xml'); stack.pop(); } else {
+          const node = { tag: m[3], text: '', kids: [] };
+          top.kids.push(node);
+          if (!m[5]) stack.push(node);
+        }
+      } else if (m[6] || m[1]) top.text += m[1] ?? (m[6].includes('&') ? plain(m[6]) : m[6]);
+    }
+    if (stack.length !== 1 || root.kids.length !== 1) throw new Error('xml');
+    return root.kids[0];
+  },
+  at(node, path) { for (const tag of path.split('/')) node = node?.kids.find((k) => k.tag === tag); return node; },
+  all(node, path) { const p = path.split('/'), last = p.pop(), up = p.length ? Read.at(node, p.join('/')) : node; return up ? up.kids.filter((k) => k.tag === last) : []; },
+  str(node, path) { return (Read.at(node, path)?.text ?? '').trim(); },
+  num(s) { // these exports always use a decimal point; '1,234.5' has a thousands comma
+    s = String(s ?? '').trim().replace(/^"|"$/g, '');
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replaceAll(',', '');
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
+  },
+  micro: (u) => u.replace(/[uµμ\uFFFD]l\b/i, 'µl').replace(/^(n|p)mole?\/l$/i, (_, p) => `${p}mol/l`), // one spelling for every unit
+  // Size at a position and back, for one lane; null outside the ladder. Point to point, like the software of the
+  // Bioanalyzer. For the TapeStation, point to point over the logarithm of the size came closest to the reported
+  // sizes in every kit except D1000, where a straight line did (see the README).
+  sizeAt(run, lane, pos) {
+    const c = lane.curve ?? run.ladder;
+    if (!run.log) return Read.between(c, pos);
+    const v = Read.between(c.logs ??= c.map((p) => ({ pos: p.pos, size: Math.log(p.size) })), pos);
+    return v === null ? null : Math.exp(v);
+  },
+  posAt(run, lane, size) {
+    const c = lane.curve ?? run.ladder;
+    return run.log ? Read.between(c.logs ??= c.map((p) => ({ pos: p.pos, size: Math.log(p.size) })), Math.log(size), 'size', 'pos') : Read.between(c, size, 'size', 'pos');
+  },
+  // Point to point between known (x, y); null outside them.
+  between(points, x, kx = 'pos', ky = 'size') {
+    const n = points.length;
+    if (n < 2 || !(x >= points[0][kx] && x <= points[n - 1][kx])) return null;
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (points[mid][kx] <= x) lo = mid; else hi = mid; }
+    const a = points[lo], b = points[hi];
+    return a[ky] + (b[ky] - a[ky]) * (x - a[kx]) / (b[kx] - a[kx]);
+  },
+  // Only points that rise in both directions can be a size curve.
+  curve(points) {
+    const out = [];
+    for (const p of [...points].sort((a, b) => a.size - b.size)) if (p.size > 0 && p.pos !== null && (!out.length || (p.size > out.at(-1).size && p.pos > out.at(-1).pos))) out.push(p);
+    return out;
+  },
+  marker: (s) => (/lower marker/i.test(s) ? 'lower' : /upper marker/i.test(s) ? 'upper' : null),
+  kind: (unit) => (unit === 'nt' ? 'RNA' : 'DNA'),
+  floats(base64) {
+    const bin = atob(base64.replace(/\s+/g, '')), bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)), view = new DataView(bytes.buffer);
+    return Float32Array.from({ length: bytes.length >> 2 }, (_, i) => view.getFloat32(i * 4, true));
+  },
+  steps: (n, start, step) => Float64Array.from({ length: n }, (_, i) => start + i * step),
+
+  // ---------- Bioanalyzer, XML from 2100 Expert ----------
+  bioanalyzerXml(root, name) {
+    const { at, all, str, num } = Read, runs = [];
+    for (const chip of all(root, 'Chips/Chip')) {
+      const info = at(chip, 'AssayBody/DAAssaySetpoints/DAMAssayInfoMolecular'), unit = str(info, 'SizeUnit') || 'bp', concUnit = Read.micro(str(info, 'ConcentrationUnit'));
+      const run = { name, instrument: 'Bioanalyzer', assay: str(chip, 'AssayHeader/Title'), date: str(chip, 'ChipInformation/CreationDate').slice(0, 16).replace('T', ' '), unit, kind: Read.kind(unit), concUnit, molUnit: concUnit.startsWith('p') ? 'pmol/l' : 'nmol/l', axis: 'time', ladder: [], lanes: [], warnings: [] };
+      for (const s of all(chip, 'Files/File').flatMap((f) => all(f, 'Samples/Sample'))) {
+        if (str(s, 'HasData') !== 'true') continue;
+        const signal = all(s, 'DASignals/DetectorChannels/Channel').map((c) => at(c, 'SignalData')).find((d) => str(d, 'ChannelID') === 'RedFluorescence') ?? at(s, 'DASignals/DetectorChannels/Channel/SignalData');
+        if (!signal) continue;
+        const y = Read.floats(str(signal, 'ProcessedSignal')).slice(0, num(str(signal, 'NumberOfSamples')) ?? undefined);
+        const res = at(s, 'DAResultStructures'), get = (n, k) => num(str(n, k));
+        const peaks = all(res, 'DARIntegrator/Channel/PeaksMolecular/PeakMolecular').map((p) => ({ size: get(p, 'FragmentSize'), pos: get(p, 'AlignedMigrationTime'), from: get(p, 'AlignedStartTime'), to: get(p, 'AlignedEndTime'), height: get(p, 'Height'), conc: get(p, 'Concentration'), mol: get(p, 'Molarity'), pct: get(p, 'PercentTotal'), note: str(p, 'Observations'), marker: Read.marker(str(p, 'Observations')) }));
+        if (!run.ladder.length) run.ladder = Read.curve(all(res, 'DARStandardCurve/Channel/LadderPeaks/LadderPeak').map((p) => ({ size: get(p, 'FragmentSize'), pos: get(p, 'MigrationTime') })));
+        const start = get(signal, 'XStartAligned'), step = get(signal, 'XStepAligned');
+        const fragments = at(res, 'DARFragment/Channel');
+        run.lanes.push({
+          well: str(s, 'WellNumber'), name: str(s, 'Name') || str(s, 'WellNumber'), ladder: str(s, 'Category') === 'Ladder', note: '',
+          y, pos: Read.steps(y.length, start, step), aligned: peaks.some((p) => p.marker === 'lower'), peaks,
+          regions: all(res, 'DARSmearAnalysis/Channel/RegionsMolecularResults/Region').map((r) => ({ name: str(r, 'RegionName'), from: get(r, 'StartBasePair'), to: get(r, 'EndBasePair'), pct: get(r, 'PercentTotal'), mean: get(r, 'AverageSize'), cv: get(r, 'AverageSizeCV'), conc: get(r, 'RegionConcentration'), mol: get(r, 'RegionMolarity') })),
+          rin: get(at(res, 'DARRIN/Channel'), 'RIN'), ratio: get(fragments, 'rRNARatio') || null, conc: get(at(res, 'DARConcentration/Channel'), 'TotalConcentration'),
+        });
+      }
+      runs.push(run);
+    }
+    return runs;
+  },
+
+  // ---------- Bioanalyzer, CSV files from 2100 Expert: one per sample and one with the results ----------
+  bioanalyzerCsv(files, name) {
+    const run = { name, instrument: 'Bioanalyzer', assay: '', date: '', unit: 'bp', kind: 'DNA', concUnit: '', molUnit: '', axis: 'time', ladder: [], lanes: [], warnings: [] };
+    const field = (rows, k) => (rows.find((r) => r[0].trim() === k)?.[1] ?? '').trim();
+    const blocks = [];
+    for (const f of files) {
+      const rows = f.rows, title = field(rows, 'Assay Title') || field(rows, 'Assay Name');
+      if (title) { run.assay = title; run.date = field(rows, 'Date Created'); }
+      let i = rows.findIndex((r) => r[0].trim() === 'Time' && /^value$/i.test((r[1] ?? '').trim()));
+      if (i >= 0) {
+        const pos = [], y = [];
+        for (i++; i < rows.length; i++) { const x = Read.num(rows[i][0]), v = Read.num(rows[i][1]); if (x === null || v === null) break; pos.push(x); y.push(v); }
+        const m = /_(?:Sample(\d+)|(Ladder))\.csv$/i.exec(f.name), sample = field(rows, 'Sample Name');
+        run.lanes.push({ well: m?.[1] ?? '', name: sample || f.name.replace(/\.csv$/i, ''), ladder: !!m?.[2] || /^ladder$/i.test(sample), note: '', y: Float32Array.from(y), pos: Float64Array.from(pos), aligned: /^on$/i.test(field(rows, 'Alignment')), peaks: [], regions: [], rin: null, ratio: null, conc: null });
+      } else {
+        let block = null, table = null;
+        for (const r of rows) {
+          const key = r[0].trim();
+          if (key === 'Sample Name') { block = { name: (r[1] ?? '').trim(), peaks: [], regions: [], rin: null, ratio: null, conc: null }; blocks.push(block); table = null; continue; }
+          if (/^Size \[/.test(key) || (key === 'Name' && /^From \[/.test(r[1] ?? '')) || (key === 'Name' && /^Start Size/.test(r[1] ?? ''))) {
+            block ??= (blocks.push({ name: 'Ladder', peaks: [], regions: [], rin: null, ratio: null, conc: null }), blocks.at(-1)); // a peak table without a heading: the ladder
+            const col = (re) => r.findIndex((c) => re.test(c.trim())), unit = (re) => /\[(.+)\]/.exec(r[col(re)] ?? '')?.[1] ?? '';
+            if (key === 'Name') table = { into: 'regions', name: 0, from: col(/^(From|Start Size)/), to: col(/^(To|End Size)/), time: /\[s\]/.test(r[1]), pct: col(/^% of/i), mean: col(/^Average Size/), cv: col(/^Size distribution/), conc: col(/^Conc/), mol: col(/^Molarity/) };
+            else {
+              run.unit = unit(/^Size/); run.kind = Read.kind(run.unit); run.concUnit = Read.micro(unit(/^Conc/)); run.molUnit = Read.micro(unit(/^Molarity/));
+              table = { into: 'peaks', size: 0, conc: col(/^Conc/), mol: col(/^Molarity/), note: col(/^Observations/), pos: col(/^Aligned Migration/), height: col(/^Peak Height/), pct: col(/^% of/) };
+            }
+            continue;
+          }
+          const n = (k) => (table[k] >= 0 ? Read.num(r[table[k]]) : null);
+          if (/^(RNA )?Integrity Number|^RIN/i.test(key) && block) { block.rin = Read.num(/[\d.]+/.exec(r.slice(1).join(' '))?.[0]); continue; }
+          if (/^rRNA Ratio/i.test(key) && block) { block.ratio = Read.num(r[1]); continue; }
+          if (/^(RNA|DNA|Total)? ?Concentration/i.test(key) && block) { block.conc = Read.num(r[1]); continue; }
+          if (!table || r.length < 4) { if (!key || r.length < 2) table = null; continue; }
+          if (table.into === 'peaks') {
+            const note = (r[table.note] ?? '').trim();
+            if (n('pos') !== null) block.peaks.push({ size: n('size'), pos: n('pos'), from: null, to: null, height: n('height'), conc: n('conc'), mol: n('mol'), pct: n('pct'), note, marker: Read.marker(note) });
+          } else if (n('from') !== null) block.regions.push({ name: r[0].trim(), time: table.time, from: n('from'), to: n('to'), pct: n('pct'), mean: n('mean'), cv: n('cv'), conc: n('conc'), mol: n('mol') });
+        }
+      }
+    }
+    run.lanes.sort((a, b) => (a.ladder - b.ladder) || (Number(a.well) - Number(b.well)));
+    // Results list the samples in well order. A name that occurs more than once is matched by that order.
+    const used = new Set();
+    for (const lane of run.lanes) {
+      const fits = blocks.filter((b) => !used.has(b) && (lane.ladder ? /^ladder$/i.test(b.name) : b.name === lane.name));
+      const byWell = !lane.ladder && blocks[Number(lane.well) - 1], block = fits.includes(byWell) ? byWell : fits[0];
+      if (block) { used.add(block); Object.assign(lane, { peaks: block.peaks, regions: block.regions, rin: block.rin, ratio: block.ratio, conc: block.conc }); }
+    }
+    const sized = (b) => Read.curve(b.filter((p) => p.size !== null));
+    const ladder = blocks.find((b) => /^ladder$/i.test(b.name) && b.peaks.filter((p) => p.size > 0).length > 2);
+    run.ladder = ladder ? sized(ladder.peaks) : sized(blocks.flatMap((b) => b.peaks));
+    if (!ladder && run.ladder.length) run.warnings.push('ladderFromPeaks');
+    if (!run.ladder.length) run.warnings.push('noResults');
+    for (const l of run.lanes) for (const r of l.regions) if (r.time) { r.from = Read.between(run.ladder, r.from); r.to = Read.between(run.ladder, r.to); delete r.time; }
+    if (run.lanes.some((l) => !l.aligned)) run.warnings.push('notAligned');
+    return [run];
+  },
+
+  // ---------- TapeStation: XML with the results and a CSV with the signal ----------
+  tapestation(root, rows, name) {
+    const { at, all, str, num } = Read, info = at(root, 'FileInformation'), units = at(root, 'Assay/Units');
+    const unit = str(units, 'MolecularWeightUnit') || (/RNA/i.test(name) ? 'nt' : 'bp');
+    const run = { name, instrument: 'TapeStation', assay: str(info, 'Assay').replace(/\s+/g, ' '), date: str(info, 'RunEndDate'), unit, kind: Read.kind(unit), concUnit: Read.micro(str(units, 'ConcentrationUnit')), molUnit: Read.micro(str(units, 'MolarityUnit')), axis: 'distance', log: !/D1000/i.test(str(info, 'Assay')), ladder: [], lanes: [], warnings: [] };
+    const head = rows?.[0].map((h) => /^\s*([A-Z]+\d+)\s*:?\s*(.*?)\s*$/.exec(h)) ?? [];
+    const n = rows ? rows.length - 1 : 0;
+    if (n === 760) run.warnings.push('alignedCsv'); // the software writes 760 rows per lane when "aligned" is ticked
+    const column = (i) => Float32Array.from({ length: n }, (_, k) => num(rows[k + 1][i]) ?? 0);
+    const free = new Set(head.map((_, i) => i));
+    const samples = root ? all(root, 'Samples/Sample') : [];
+    const lanes = samples.map((s, i) => {
+      const get = (node, k) => num(str(node, k)), well = str(s, 'WellNumber'), note = str(s, 'Observations');
+      const col = head.length === samples.length && head[i]?.[1] === well ? i : head.findIndex((h, k) => free.has(k) && h?.[1] === well);
+      if (rows && col < 0) return null;
+      free.delete(col);
+      const percent = (node, k) => { const v = get(node, k); return v === null ? null : v / 100; };
+      return {
+        well, name: str(s, 'Comment') || well, tape: str(s, 'ScreenTapeID'), ladder: /Ladder(?! run as sample)(?! sizing changed)/.test(note), note: /^Ladder$/.test(note) ? '' : note,
+        y: rows ? column(col) : null,
+        peaks: all(s, 'Peaks/Peak').map((p) => ({ size: get(p, 'Size'), dist: percent(p, 'RunDistance'), dFrom: percent(p, 'ToPercent'), dTo: percent(p, 'FromPercent'), height: get(p, 'Height'), conc: get(p, 'CalibratedQuantity'), mol: get(p, 'Molarity'), pct: get(p, 'PercentIntegratedArea'), note: [str(p, 'Observations'), str(p, 'Comment')].filter(Boolean).join('; '), marker: Read.marker(str(p, 'Observations')) })).filter((p) => p.note !== 'Sample Well'),
+        regions: all(s, 'Regions/Region').map((r) => ({ name: str(r, 'Comment'), from: get(r, 'From'), to: get(r, 'To'), pct: get(r, 'PercentOfTotal'), mean: get(r, 'AverageSize'), cv: null, conc: get(r, 'Concentration'), mol: get(r, 'Molarity') })),
+        rin: get(at(s, 'RNA'), 'RINe'), din: get(s, 'DIN'), ratio: get(at(s, 'RNA'), 'RibosomalRatio') ?? null, conc: get(s, 'Concentration'),
+      };
+    }).filter(Boolean);
+    if (!root) { // only the signal: a gel without sizes
+      run.warnings.push('noXml');
+      head.forEach((h, i) => lanes.push({ well: h?.[1] ?? '', name: h?.[2] || h?.[1] || rows[0][i], tape: '', ladder: /ladder/i.test(h?.[2] ?? ''), note: '', y: column(i), peaks: [], regions: [], rin: null, din: null, ratio: null, conc: null }));
+    } else if (!rows) run.warnings.push('noSignal');
+    // Distances are stored from the top of the lane. Position = 0 at the lower marker and 1 at the upper marker,
+    // or 1 at the top of the lane for kits without an upper marker.
+    for (const l of lanes) l.electronic = /^(Electronic Ladder)$/i.test(l.name) || /^EL\d*$/.test(l.well);
+    // Next to an electronic ladder, which is longer, the software fills the other lanes up with zeros at the start.
+    let pad = 0;
+    if (rows && lanes.some((l) => l.electronic)) {
+      pad = Math.min(...lanes.filter((l) => !l.electronic).map((l) => { const k = l.y.findIndex((v) => v !== 0); return k < 0 ? Infinity : k; }));
+      if (!Number.isFinite(pad) || pad < 5) pad = 0;
+    }
+    const hasUpper = lanes.some((l) => l.peaks.some((p) => p.marker === 'upper'));
+    for (const l of lanes) {
+      const low = l.peaks.find((p) => p.marker === 'lower')?.dist, high = hasUpper ? l.peaks.find((p) => p.marker === 'upper')?.dist : 0;
+      l.aligned = low != null && high != null && n !== 760;
+      const place = l.aligned ? (d) => (d === null ? null : (low - d) / (low - high)) : (d) => (d === null ? null : 1 - d);
+      const cut = l.electronic ? 0 : pad;
+      if (l.y) { l.y = l.y.slice(cut); l.pos = Float64Array.from(l.y, (_, i) => place((n - cut - i) / (n - cut))); } else l.pos = null;
+      for (const p of l.peaks) { p.pos = place(p.dist); p.from = place(p.dFrom); p.to = place(p.dTo); delete p.dist; delete p.dFrom; delete p.dTo; }
+    }
+    // One ladder for the run, or one for every tape.
+    const ladders = lanes.filter((l) => l.ladder && l.aligned);
+    for (const l of lanes) {
+      const own = ladders.find((x) => x.tape === l.tape) ?? ladders[0];
+      if (own) l.curve = own.curve ??= Read.curve(own.peaks.filter((p) => p.size !== null));
+    }
+    run.ladder = ladders[0]?.curve ?? [];
+    if (root && !run.ladder.length) run.warnings.push('noLadder');
+    if (root && lanes.some((l) => !l.aligned) && n !== 760) run.warnings.push('noMarker');
+    const seen = new Set(); // an electronic ladder can be listed for every tape
+    run.lanes = lanes.filter((l) => { if (!l.electronic) return true; if (seen.has('e')) return false; return seen.add('e'); });
+    return [run];
+  },
+
+  // ---------- Fragment Analyzer, Femto Pulse and ZAG: CSV files from ProSize ----------
+  prosize(parts, name) {
+    const { num } = Read, [head, ...body] = parts.signal, bySize = /^Size/i.test(head[0]);
+    const unitOf = (rows, re) => /\((\w+)\)/.exec(rows?.[0].find((c) => re.test(c)) ?? '')?.[1];
+    const unit = unitOf(parts.peaks, /^Size \(/) ?? unitOf(parts.ladder, /Size \(/) ?? unitOf([head], /^Size/) ?? 'bp';
+    const col = (rows, re) => rows[0].findIndex((c) => re.test(c.trim()));
+    const concAt = parts.peaks ? col(parts.peaks, /^[np]g\/ul$/i) : -1, molAt = parts.peaks ? col(parts.peaks, /^[np]mole\/L$/i) : -1;
+    const run = { name, instrument: 'Fragment Analyzer', assay: '', date: /^(\d{4}) (\d\d) (\d\d) (\d\d)H (\d\d)M/.exec(name)?.slice(1).join('-').replace(/-(\d\d)-(\d\d)$/, ' $1:$2') ?? '', unit, kind: Read.kind(unit), concUnit: concAt >= 0 ? Read.micro(parts.peaks[0][concAt]) : '', molUnit: molAt >= 0 ? Read.micro(parts.peaks[0][molAt]) : '', axis: bySize ? 'size' : 'time', ladder: [], lanes: [], warnings: [] };
+    const x = body.map((r) => num(r[0]));
+    if (bySize) {
+      run.ladder = Read.curve(x.filter((v) => v > 0).map((v) => ({ size: v, pos: v })));
+    } else if (parts.ladder) run.ladder = Read.curve(parts.ladder.slice(1).map((r) => ({ size: num(r[0]), pos: num(r[1]) })));
+    if (!run.ladder.length) run.warnings.push('noCalibration');
+    const pos = Float64Array.from(x, (v) => v ?? 0), key = (w) => (w ?? '').replace(':', '').trim();
+    head.slice(1).forEach((h, i) => {
+      const m = /^\s*([A-Z]+\d+)\s*:\s*(.*?)\s*$/.exec(h) ?? [null, '', h.trim()];
+      if (!h.trim()) return;
+      run.lanes.push({ well: m[1], name: m[2] || m[1], ladder: false, note: '', y: Float32Array.from(body, (r) => num(r[i + 1]) ?? 0), pos, aligned: true, peaks: [], regions: [], rin: null, din: null, ratio: null, conc: null });
+    });
+    const lane = (w) => run.lanes.find((l) => l.well === key(w));
+    if (parts.peaks) {
+      const p = parts.peaks, c = { size: col(p, /^Size \(/), pct: col(p, /^% \(Conc/), rfu: col(p, /^RFU$/), from: col(p, /^From \(/), to: col(p, /^To \(/), total: col(p, /^Total Conc/) };
+      if (c.size < 0 || concAt < 0) run.warnings.push('peakLayout');
+      else for (const r of p.slice(1)) {
+        const l = lane(r[0]);
+        if (!l) continue;
+        if (c.total >= 0) l.conc = num(r[c.total]) ?? l.conc;
+        const size = num(r[c.size]), conc = num(r[concAt]);
+        if (conc === null) continue; // a line with only totals
+        const pct = num(r[c.pct]), at = (s) => Read.between(run.ladder, s, 'size', 'pos');
+        l.peaks.push({ size, sizeText: size === null ? r[c.size].trim() : '', pos: at(size), from: at(num(r[c.from])), to: at(num(r[c.to])), height: num(r[c.rfu]), conc, mol: num(r[molAt]), pct, note: '', marker: null });
+      }
+      // ProSize does not name its markers; they are the first and last size of the calibration, without a percentage.
+      const lo = run.ladder[0]?.size, hi = run.ladder.at(-1)?.size;
+      for (const l of run.lanes) for (const k of l.peaks) if (k.pct === null) k.marker = k.size === lo ? 'lower' : k.size === hi ? 'upper' : null;
+      for (const l of run.lanes) l.ladder = /\bladder\b/i.test(l.name) || (!bySize && run.ladder.length > 2 && l.peaks.length === run.ladder.length && l.peaks.every((k, i) => k.size === run.ladder[i].size));
+    }
+    if (parts.smear) {
+      const s = parts.smear, c = { range: col(s, /^Range$/), conc: col(s, /^[np]g\/ul$/i), pct: col(s, /^% Total/), mol: col(s, /mole\/L$/i), mean: col(s, /^Avg/), cv: col(s, /^%CV/) };
+      for (const r of s.slice(1)) {
+        const m = /^\s*(\d+) \w+ to (\d+) \w+/.exec(r[c.range] ?? ''), l = lane(r[0]);
+        if (m && l) l.regions.push({ name: '', from: +m[1], to: +m[2], pct: num(r[c.pct]), mean: num(r[c.mean]), cv: num(r[c.cv]), conc: num(r[c.conc]), mol: num(r[c.mol]) });
+      }
+    }
+    if (parts.quality) {
+      const q = parts.quality, rqn = col(q, /^RQN$/), gqn = col(q, /^GQN$/), ratio = col(q, /^\d\dS\/\d\dS$/);
+      for (const r of q.slice(1)) { const l = lane(r[0]); if (l) { if (rqn >= 0) l.rin = num(r[rqn]); if (gqn >= 0) l.din = num(r[gqn]); if (ratio >= 0) l.ratio = num(r[ratio]); } }
+    }
+    return [run];
+  },
+
+  // ---------- containers ----------
+  async inflate(bytes, format) {
+    return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format))).arrayBuffer());
+  },
+  async unzip(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = [];
+    let end = bytes.length - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error('zip');
+    let p = v.getUint32(end + 16, true);
+    for (let i = v.getUint16(end + 10, true); i > 0; i--) {
+      if (v.getUint32(p, true) !== 0x02014b50) throw new Error('zip');
+      const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+      if (name.endsWith('/') || !/\.(csv|xml|gz)$/i.test(name)) continue;
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = bytes.subarray(from, from + size);
+      if (method === 0 || method === 8) out.push({ name: name.split('/').pop(), bytes: method ? await Read.inflate(data, 'deflate-raw') : data });
+    }
+    return out;
+  },
+  text(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+  },
+
+  // files: [{ name, bytes }] -> { runs, skipped: [{ name, why }] }. Files of one run are found by their names.
+  async files(list) {
+    const flat = [], skipped = [], runs = [];
+    for (const f of list) {
+      try {
+        if (/\.zip$/i.test(f.name)) for (const x of await Read.unzip(f.bytes)) flat.push({ ...x, group: f.name });
+        else flat.push(f);
+      } catch { skipped.push({ name: f.name, why: 'whyBroken' }); }
+    }
+    const tapes = new Map(), chips = new Map(), pros = new Map();
+    const into = (map, key, part) => map.set(key, { ...(map.get(key) ?? {}), ...part });
+    const tapeRoot = (s) => s.replace(/_Electropherogram$/i, '').toLowerCase();
+    for (const f of flat) {
+      try {
+        let name = f.name, bytes = f.bytes;
+        if (/\.gz$/i.test(name)) { bytes = await Read.inflate(bytes, 'gzip'); name = name.slice(0, -3); }
+        const base = name.replace(/\.(xml|csv)$/i, '');
+        if (/\.xad$/i.test(name)) { skipped.push({ name, why: 'whyXad' }); continue; }
+        if (/\.(H?SD?\d+|H?S?RNA|gDNA|cfDNA|[DR]\d+\w*)$/i.test(name)) { skipped.push({ name, why: 'whyTape' }); continue; }
+        if (/\.xml$/i.test(name)) {
+          const root = Read.xml(Read.text(bytes).replace(/^\uFEFF/, ''));
+          if (Read.at(root, 'Chips/Chip')) runs.push(...Read.bioanalyzerXml(root, base));
+          else if (Read.at(root, 'Samples/Sample') && Read.at(root, 'FileInformation')) into(tapes, tapeRoot(base), { root, name: base });
+          else skipped.push({ name, why: 'whyOther' });
+          continue;
+        }
+        if (!/\.(csv|txt)$/i.test(name)) { skipped.push({ name, why: 'whyOther' }); continue; }
+        const text = Read.text(bytes).replace(/^\uFEFF/, ''), rows = Read.csv(text);
+        const pro = /^(.*?)[ _.]*(Electropherogram|Peak Table|Size Calibration|Smear Analysis Result|Quality Table)$/i.exec(base);
+        const first = rows[0]?.[0]?.trim() ?? '';
+        if (first === 'Data File Name') {
+          const v = (k) => (rows.find((r) => r[0] === k)?.[1] ?? '').trim();
+          const chip = v('Data File Name').replace(/\.xad$/i, ''), old = chips.get(chip) ?? { files: [], name: chip };
+          old.files.push({ name, rows });
+          chips.set(chip, old);
+        } else if (/^Size \[/.test(first) && rows[0].some((c) => /^Aligned Migration/.test(c))) (chips.loose ??= []).push({ name, rows });
+        else if (pro && (/^(Time|Size) ?\(/i.test(first) || /^(Well|Ladder Size)/i.test(first))) {
+          const part = { electropherogram: 'signal', 'peak table': 'peaks', 'size calibration': 'ladder', 'smear analysis result': 'smear', 'quality table': 'quality' }[pro[2].toLowerCase()];
+          into(pros, `${f.group ?? ''}|${pro[1]}`, { [part]: rows, name: pro[1] || (f.group ?? base).replace(/\.zip$/i, '') });
+        } else if (rows.length > 100 && /^[A-Z]+\d+\s*:/.test(first)) into(tapes, tapeRoot(base), { rows, csvName: base.replace(/_Electropherogram$/i, '') });
+        else if (!/_(compact|sample|peak|region)\w*Table$/i.test(base)) skipped.push({ name, why: 'whyOther' }); // tables that repeat the XML are left out silently
+      } catch { skipped.push({ name: f.name, why: 'whyBroken' }); }
+    }
+    const add = (name, make) => { try { runs.push(...make()); } catch { skipped.push({ name, why: 'whyBroken' }); } };
+    // A lone XML and a lone CSV belong together, also when one of them was renamed.
+    const halves = [...tapes.values()].filter((x) => !x.root !== !x.rows);
+    if (halves.length === 2 && tapes.size === 2 && !halves[0].root !== !halves[1].root) { tapes.clear(); tapes.set('', { ...halves[0], ...halves[1] }); }
+    for (const x of tapes.values()) add(x.name ?? x.csvName, () => Read.tapestation(x.root, x.rows, x.name ?? x.csvName));
+    for (const x of chips.values()) {
+      const loose = (chips.loose ?? []).filter((l) => chips.size === 1 || l.name.startsWith(x.files[0].name.replace(/_(Sample\d+|Ladder|Results)\.csv$/i, '')));
+      add(x.name, () => Read.bioanalyzerCsv([...x.files, ...loose], x.name));
+    }
+    for (const x of pros.values()) { if (x.signal) add(x.name, () => Read.prosize(x, x.name)); else skipped.push({ name: x.name, why: 'whyNoSignal' }); }
+    return { runs: runs.filter((r) => r.lanes.length), skipped };
+  },
+  // Comma separated with optional quotes. These exports always use a comma, so nothing is guessed.
+  csv(text) {
+    if (!text.includes('"')) return text.split(/\r?\n/).filter((l) => l.trim() !== '' || l === ' ').map((l) => l.split(','));
+    return text.split(/\r?\n/).filter((l) => l !== '').map((l) => {
+      if (!l.includes('"')) return l.split(',');
+      const out = [];
+      for (const m of l.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)) out.push(m[1] !== undefined ? m[1].replaceAll('""', '"') : m[2]);
+      return out;
+    });
+  },
+};
+globalThis.Read = Read;
+</script>
+<script>
+'use strict';
+// Calculations on a lane from read.js. No screen needed.
+const Calc = {
+  // Position range in which the sample lies: past the lower marker and before the upper one, without the marker peaks.
+  inside(run, lane) {
+    const c = lane.curve ?? run.ladder, m = (k) => lane.peaks.find((p) => p.marker === k), low = m('lower'), up = m('upper');
+    const from = low ? low.to ?? Calc.foot(lane, low.pos, 1) : c[0]?.pos ?? -Infinity;
+    return [from, up ? up.from ?? Calc.foot(lane, up.pos, -1) : lane.pos.at(-1)];
+  },
+  // Walks down from a peak until the signal stops falling; for exports that give no peak borders.
+  foot(lane, pos, dir) {
+    let i = Calc.index(lane, pos);
+    while (lane.y[i + dir] !== undefined && lane.y[i + dir] <= lane.y[i] && lane.y[i] > 0) i += dir;
+    return lane.pos[i];
+  },
+  index(lane, pos) { // nearest point; pos only rises
+    let lo = 0, hi = lane.pos.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lane.pos[mid] <= pos) lo = mid; else hi = mid; }
+    return pos - lane.pos[lo] < lane.pos[hi] - pos ? lo : hi;
+  },
+  // A slow fragment stays in front of the detector for longer, so instruments that measure over time divide by it.
+  weight(run, lane, i) { const y = lane.y[i]; return y > 0 ? (run.axis === 'time' ? y / lane.pos[i] : y) : 0; },
+  // The part of the sample between two sizes: share of the signal, mean size and spread. null when it cannot be known.
+  region(run, lane, from, to) {
+    if (!lane.y || !lane.aligned || !(to > from) || run.axis === 'size') return null;
+    const c = lane.curve ?? run.ladder;
+    if (c.length < 2) return null;
+    const [a, b] = Calc.inside(run, lane);
+    let total = 0, sum = 0, above = 0, first = 0, second = 0, n = 0;
+    for (let i = 0; i < lane.pos.length; i++) {
+      const x = lane.pos[i];
+      if (x < a || x > b) continue;
+      const w = Calc.weight(run, lane, i);
+      total += w;
+      if (x > c.at(-1).pos) above += w;
+      const beyond = x > c.at(-1).pos, size = beyond ? null : Read.sizeAt(run, lane, x);
+      if (beyond ? to === Infinity : size !== null && size >= from && size <= to) { sum += w; if (size) { first += w * size; second += w * size * size; n += w; } }
+    }
+    if (!(total > 0)) return null;
+    const mean = n > 0 ? first / n : null;
+    // above: the share past the largest ladder size, where no size is known
+    return { pct: 100 * sum / total, above: 100 * above / total, mean, cv: mean ? 100 * Math.sqrt(Math.max(0, second / n - mean * mean)) / mean : null };
+  },
+  dv200: (run, lane) => (run.unit === 'nt' && !lane.ladder ? Calc.region(run, lane, 200, Infinity)?.pct ?? null : null),
+};
+globalThis.Calc = Calc;
+</script>
+<script>
+'use strict';
+// Draws the gel and the traces as SVG text, for the screen and for saving. Only gelImage needs a canvas.
+const Figure = {
+  // Fixed order, so a colour keeps its lane. Checked for colour blindness between neighbours, on both surfaces.
+  colors: { light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'], dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'] },
+  inks: { light: { ink: '#15191d', dim: '#545d66', rule: '#d5dade', paper: '#ffffff' }, dark: { ink: '#eceff1', dim: '#a5aeb6', rule: '#3a4148', paper: '#14171a' } },
+  esc: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
+  cut: (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s),
+  font: "'Segoe UI','Helvetica Neue',Arial,sans-serif",
+
+  // Positions to show: a bit before the first ladder size until a bit past the last one, or the end of the lanes.
+  range(run) {
+    const c = run.ladder, ends = run.lanes.filter((l) => l.pos?.length);
+    if (!ends.length) return [0, 1];
+    const min = Math.min(...ends.map((l) => l.pos[0])), max = Math.max(...ends.map((l) => l.pos.at(-1)));
+    if (c.length < 2) return [min, max];
+    const span = c.at(-1).pos - c[0].pos, upper = run.lanes.some((l) => l.peaks.some((p) => p.marker === 'upper'));
+    return [Math.max(min, c[0].pos - span * 0.05), Math.min(max, c.at(-1).pos + span * (upper ? 0.05 : 0.3))];
+  },
+  // What counts as full scale in a lane: its highest point between the markers. Markers may go over it.
+  // An empty lane gets at least a tenth of its marker, so that noise does not turn into bands.
+  tops(run, mode) {
+    const own = run.lanes.map((l) => {
+      if (!l.y) return 1;
+      const [a, b] = l.aligned ? Calc.inside(run, l) : [-Infinity, Infinity];
+      let top = 0, high = 0;
+      for (let i = 0; i < l.y.length; i++) { const v = l.y[i]; if (v > high) high = v; if (v > top && l.pos[i] >= a && l.pos[i] <= b) top = v; }
+      return Math.max(top, high / 10, 1e-9);
+    });
+    const most = Math.max(...own);
+    return mode === 'run' ? own.map(() => most) : own;
+  },
+  // Highest signal between two positions, so that a narrow band never falls between two pixels.
+  peakIn(lane, a, b) {
+    let i = Calc.index(lane, a), top = lane.y[i];
+    if (lane.pos[lane.pos.length - 1] < a || lane.pos[0] > b) return 0;
+    while (++i < lane.pos.length && lane.pos[i] < b) if (lane.y[i] > top) top = lane.y[i];
+    return top;
+  },
+  valueAt(lane, p) { // straight line between two samples
+    const i = Calc.index(lane, p), j = lane.pos[i] < p ? i + 1 : i - 1;
+    return j < 0 || j >= lane.pos.length || lane.pos[j] === lane.pos[i] ? lane.y[i] : lane.y[i] + (lane.y[j] - lane.y[i]) * (p - lane.pos[i]) / (lane.pos[j] - lane.pos[i]);
+  },
+  ticks(run, [a, b], px, gap = 15) { // ladder sizes that fit, the outer ones first
+    const all = run.axis === 'size' ? [10, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].map((size) => ({ size, pos: size })) : run.ladder;
+    const fit = [], y = (p) => (p.pos - a) / (b - a) * px;
+    for (const p of [all[0], all.at(-1), ...all]) if (p && p.pos >= a && p.pos <= b && fit.every((q) => q !== p && Math.abs(y(q) - y(p)) >= gap)) fit.push(p);
+    return fit.sort((p, q) => p.pos - q.pos);
+  },
+  laneWidth: (count, room) => Math.max(18, Math.min(64, room / Math.max(1, count))),
+
+  gelImage(run, { range: [a, b], tops, height, contrast, theme }) {
+    const canvas = document.createElement('canvas'), n = run.lanes.length;
+    canvas.width = n; canvas.height = height;
+    const c = canvas.getContext('2d'), img = c.createImageData(n, height), paper = theme === 'dark' ? 14 : 255, ink = theme === 'dark' ? 245 : 12;
+    run.lanes.forEach((l, k) => {
+      for (let r = 0; r < height; r++) {
+        const p0 = b - (r + 1) * (b - a) / height, p1 = b - r * (b - a) / height;
+        const v = l.y ? Math.min(1, Math.max(0, Figure.peakIn(l, p0, p1) / tops[k])) ** contrast : 0, i = 4 * (r * n + k), g = paper + (ink - paper) * v;
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = g; img.data[i + 3] = 255;
+      }
+    });
+    c.putImageData(img, 0, 0);
+    return canvas.toDataURL();
+  },
+  // The gel, with lane names above it. head = room for the names, w = width of one lane.
+  gel(run, o) {
+    const { w, height, head, image, chosen, theme } = o, k = Figure.inks[theme], n = run.lanes.length, gap = Math.min(6, w * 0.18);
+    const parts = run.lanes.map((l, i) => {
+      const slot = chosen.get(i), x = i * w;
+      return `<clipPath id="lane${i}"><rect x="${x + gap / 2}" y="${head}" width="${w - gap}" height="${height}"/></clipPath><image href="${image}" x="0" y="${head}" width="${n * w}" height="${height}" preserveAspectRatio="none" style="image-rendering:pixelated" clip-path="url(#lane${i})"/>`
+        + `<rect x="${x + gap / 2 - 0.5}" y="${head - 0.5}" width="${w - gap + 1}" height="${height + 1}" fill="none" stroke="${k.rule}"/>`
+        + (slot === undefined ? '' : `<rect x="${x + gap / 2}" y="${head - 6}" width="${w - gap}" height="5" fill="${Figure.colors[theme][slot]}"/>`)
+        + `<text transform="translate(${x + w / 2 + 4} ${head - 12}) rotate(-58)" font-size="11.5" fill="${slot === undefined ? k.dim : k.ink}" font-weight="${slot === undefined ? 400 : 600}">${Figure.esc(Figure.cut(l.well && l.name !== l.well && !/^Electronic/.test(l.name) ? `${l.well} ${l.name}` : l.name, o.chars ?? 21))}</text>`;
+    });
+    return parts.join('');
+  },
+  axis(run, { range: [a, b], height, head, x, theme, unit }) {
+    const k = Figure.inks[theme], y = (p) => head + height - (p - a) / (b - a) * height;
+    return `<text x="${x}" y="${head - 14}" font-size="12" text-anchor="middle" fill="${k.dim}">${run.ladder.length ? unit : ''}</text>`
+      + Figure.ticks(run, [a, b], height).map((p) => `<text x="${x}" y="${(y(p.pos) + 4).toFixed(1)}" font-size="12" text-anchor="middle" fill="${k.ink}">${p.size}</text>`).join('');
+  },
+  // Points along the trace, thinned to the pixels available.
+  points(lane, [a, b], px, top) {
+    const out = [], dense = Calc.index(lane, b) - Calc.index(lane, a) > 3 * px;
+    for (let r = 0; r <= px; r++) { const p = a + (b - a) * r / px, half = (b - a) / px / 2; if (p < lane.pos[0] || p > lane.pos.at(-1)) continue; out.push([r, Math.min(1.06, Math.max(0, (dense ? Figure.peakIn(lane, p - half, p + half) : Figure.valueAt(lane, p)) / top))]); }
+    return out;
+  },
+  // Traces standing upright: the same height as the gel, signal to the right.
+  traces(run, { range, height, head, x, width, chosen, tops, theme, region }) {
+    const k = Figure.inks[theme], [a, b] = range, y = (p) => head + height - (p - a) / (b - a) * height, scale = (width - 14) / 1.06;
+    let s = '';
+    if (region) { const [r0, r1] = region.map((p) => Math.min(b, Math.max(a, p))); if (r1 > r0) s += `<rect x="${x}" y="${y(r1).toFixed(1)}" width="${width}" height="${(y(r0) - y(r1)).toFixed(1)}" fill="${k.dim}" opacity=".14"/>`; }
+    for (const p of Figure.ticks(run, range, height)) s += `<line x1="${x}" x2="${x + width}" y1="${y(p.pos).toFixed(1)}" y2="${y(p.pos).toFixed(1)}" stroke="${k.rule}"/>`;
+    s += `<line x1="${x + 0.5}" x2="${x + 0.5}" y1="${head}" y2="${head + height}" stroke="${k.dim}"/>`;
+    for (const [i, slot] of chosen) {
+      const l = run.lanes[i];
+      if (!l.y) continue;
+      s += `<path d="${Figure.points(l, range, height, tops[i]).map(([r, v], j) => `${j ? 'L' : 'M'}${(x + v * scale).toFixed(1)} ${head + height - r}`).join('')}" fill="none" stroke="${Figure.colors[theme][slot]}" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+    return s;
+  },
+  legend(run, chosen, { x, y, theme, step = 17, chars = 34 }) {
+    const k = Figure.inks[theme];
+    return [...chosen].map(([i, slot], j) => `<rect x="${x}" y="${y + j * step - 4}" width="14" height="4" fill="${Figure.colors[theme][slot]}"/><text x="${x + 20}" y="${y + j * step + 2}" font-size="12" fill="${k.ink}">${Figure.esc(Figure.cut([run.lanes[i].well, run.lanes[i].name].filter((v, q, all) => v && all.indexOf(v) === q).join(' '), chars))}</text>`).join('');
+  },
+  wrap: (w, h, body, paper) => `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w)}" height="${Math.round(h)}" viewBox="0 0 ${Math.round(w)} ${Math.round(h)}" font-family="${Figure.font}">${paper ? `<rect width="100%" height="100%" fill="${paper}"/>` : ''}${body}</svg>`,
+
+  // Gel and upright traces next to each other, for a report.
+  both(run, o) {
+    const w = Figure.laneWidth(run.lanes.length, 420), height = 420, head = 128, gelW = w * run.lanes.length, ax = gelW + 46, tx = gelW + 80, tail = 70, base = { ...o, height, head, theme: 'light' };
+    const withTraces = o.chosen.size > 0, total = withTraces ? tx + 330 : gelW + 90;
+    const body = `<g transform="translate(12 0)">${Figure.gel(run, { ...base, w, image: o.image, chosen: withTraces ? o.chosen : new Map() })}${Figure.axis(run, { ...base, x: ax })}${withTraces ? Figure.traces(run, { ...base, x: tx, width: 300, region: null }) + Figure.legend(run, o.chosen, { x: tx, y: head - 14 - 17 * (o.chosen.size - 1), theme: 'light' }) : ''}</g>`;
+    return Figure.wrap(Math.max(total, gelW + tail) + 24, head + height + 16, body, '#ffffff');
+  },
+  // The usual electropherogram: size from left to right.
+  lying(run, o) {
+    const W = 860, H = 340, left = 52, top = 26 + 17 * o.chosen.size, theme = 'light', k = Figure.inks.light, [a, b] = o.range, x = (p) => left + (p - a) / (b - a) * W;
+    let s = Figure.legend(run, o.chosen, { x: left, y: 20, theme, chars: 80 }), last = -99;
+    for (const p of Figure.ticks(run, o.range, W, 34)) s += `<line x1="${x(p.pos)}" x2="${x(p.pos)}" y1="${top}" y2="${top + H}" stroke="${k.rule}"/><text x="${x(p.pos)}" y="${top + H + 18}" font-size="12" text-anchor="middle" fill="${k.ink}">${p.size}</text>`;
+    for (const [i, slot] of o.chosen) {
+      const l = run.lanes[i];
+      if (l.y) s += `<path d="${Figure.points(l, o.range, W, o.tops[i]).map(([r, v], j) => `${j ? 'L' : 'M'}${left + r} ${(top + H - v * H / 1.06).toFixed(1)}`).join('')}" fill="none" stroke="${Figure.colors.light[slot]}" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+    // Sizes of the reported peaks, where they do not collide.
+    if (o.chosen.size === 1) {
+      const [i] = o.chosen.keys(), l = run.lanes[i];
+      for (const p of l.peaks.filter((q) => q.size && !q.marker && q.pos >= a && q.pos <= b).sort((p, q) => p.pos - q.pos)) {
+        if (!l.y || x(p.pos) - last < 34) continue;
+        const v = Math.min(1.06, Figure.peakIn(l, p.pos - (b - a) / 400, p.pos + (b - a) / 400) / o.tops[i]);
+        s += `<text x="${x(p.pos)}" y="${Math.max(top + 11, top + H - v * H / 1.06 - 6)}" font-size="12" font-weight="600" text-anchor="middle" fill="${k.ink}">${Math.round(p.size)}</text>`;
+        last = x(p.pos);
+      }
+    }
+    s += `<path d="M${left} ${top}V${top + H}H${left + W}" fill="none" stroke="${k.dim}"/><text x="${left + W / 2}" y="${top + H + 40}" font-size="13" text-anchor="middle" fill="${k.ink}">${Figure.esc(run.ladder.length ? o.sizeText : o.posText)}</text><text transform="translate(${left - 14} ${top + H / 2}) rotate(-90)" font-size="13" text-anchor="middle" fill="${k.ink}">${Figure.esc(o.signalText)}</text>`;
+    return Figure.wrap(left + W + 20, top + H + 54, s, '#ffffff');
+  },
+};
+globalThis.Figure = Figure;
+</script>
+<script>
+'use strict';
+// Invented runs, written as the files the instruments export, so that the example passes through the same readers.
+const Example = {
+  noise(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647 - 0.5; },
+  // DNA on a TapeStation: an XML with the results and a CSV with the signal.
+  tapestation() {
+    const n = 993, sizes = [25, 50, 100, 200, 300, 400, 500, 700, 1000, 1500];
+    const dist = (size, k = 0) => 0.845 + k - 0.7 * Math.log(size / 25) / Math.log(60); // k: this lane ran a little further
+    const lanes = [ // [size, width in run distance, amount in ng/µl]
+      ['A1', 'Ladder', 'Ladder', 0, sizes.slice(1, -1).map((s) => [s, 0.007, 2])],
+      ['B1', 'Library 1', '', 0.006, [[340, 0.034, 21]]],
+      ['C1', 'Library 2', '', -0.004, [[355, 0.036, 17]]],
+      ['D1', 'Library 3, adapter dimer', '', 0.003, [[128, 0.008, 5.2], [330, 0.034, 9]]],
+      ['E1', 'Sheared DNA', '', 0.009, [[210, 0.075, 26]]],
+      ['F1', 'PCR product 480 bp', '', -0.007, [[480, 0.007, 12]]],
+      ['G1', 'PCR, two products', '', 0.002, [[260, 0.007, 3.1], [612, 0.007, 7.4]]],
+      ['H1', 'No template control', '', 0.001, [[46, 0.009, 0.6]]],
+    ];
+    const signal = lanes.map(([, , , k, bands], j) => {
+      const rnd = Example.noise(100 + j), all = [[25, 0.008, 7.5], ...bands, [1500, 0.007, 6.5]];
+      return Array.from({ length: n }, (_, i) => { const d = (n - i) / n; return Math.max(0, 0.8 + rnd() * 1.4 + all.reduce((a, [s, w, q]) => a + q * 0.9 / w * Math.exp(-((d - dist(s, k)) ** 2) / (2 * w * w)) / 2, 0)).toFixed(4); });
+    });
+    const csv = [lanes.map(([w, name]) => (name.includes(',') ? `"${w}: ${name}"` : `${w}: ${name}`)).join(','), ...Array.from({ length: n }, (_, i) => signal.map((y) => y[i]).join(','))].join('\r\n');
+    const size = (d, k) => 25 * Math.exp((0.845 + k - d) / 0.7 * Math.log(60));
+    const peak = ([s, w, q], k, note, pct) => {
+      const d = dist(s, k);
+      return `<Peak><CalibratedQuantity>${q}</CalibratedQuantity><Comment></Comment><FromMW>${Math.round(size(d + 3 * w, k))}</FromMW><FromPercent>${(100 * (d - 3 * w)).toFixed(1)}</FromPercent><Height>${(0.45 * q / w).toFixed(3)}</Height><Molarity>${(q * 1e6 / (s * 660)).toPrecision(3)}</Molarity><Size>${s}</Size><Observations>${note}</Observations><PercentIntegratedArea>${pct}</PercentIntegratedArea><RunDistance>${(100 * d).toFixed(1)}</RunDistance><ToMW>${Math.round(size(d - 3 * w, k))}</ToMW><ToPercent>${(100 * (d + 3 * w)).toFixed(1)}</ToPercent></Peak>`;
+    };
+    const xml = `<?xml version="1.0" encoding="utf-8"?><File><FileInformation><FileName>Example D1000</FileName><Assay>D1000</Assay><RunEndDate>03-Mar-2026 10:12 AM</RunEndDate></FileInformation><Assay><Units><ConcentrationUnit>ng/µl</ConcentrationUnit><MolarityUnit>nmol/l</MolarityUnit><MolecularWeightUnit>bp</MolecularWeightUnit></Units></Assay><Samples>${lanes.map(([well, name, obs, k, bands]) => {
+      const total = bands.reduce((a, b) => a + b[2], 0);
+      return `<Sample><WellNumber>${well}</WellNumber><Comment>${name}</Comment><Concentration>${total.toPrecision(3)}</Concentration><Observations>${obs}</Observations><RNA /><ScreenTapeID>EXAMPLE</ScreenTapeID><Peaks>${peak([25, 0.008, 7.5], k, 'Lower Marker', '-')}${bands.map((b) => peak(b, k, '', (100 * b[2] / total).toFixed(2))).join('')}${peak([1500, 0.007, 6.5], k, 'Upper Marker', '-')}</Peaks><Regions /></Sample>`;
+    }).join('')}</Samples></File>`;
+    return [['Example D1000.xml', xml], ['Example D1000_Electropherogram.csv', csv]];
+  },
+  // RNA on a Bioanalyzer that breaks down step by step: one XML.
+  bioanalyzer() {
+    const n = 1061, x0 = 17, dx = 0.05, ladder = [[25, 22.5], [200, 28.7], [500, 32.8], [1000, 37.7], [2000, 43.2], [4000, 50.8]];
+    const curve = ladder.map(([size, pos]) => ({ size, pos }));
+    const base64 = (y) => { const b = new Uint8Array(Float32Array.from(y).buffer); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); };
+    const lanes = [['RNA 0 min', 9.6, 2.0, 0], ['RNA 10 min', 8.1, 1.6, 0.25], ['RNA 30 min', 6.2, 1.0, 0.5], ['RNA 60 min', 4.1, 0.5, 0.75], ['RNA 120 min', 2.3, 0, 1], ['Ladder', null, null, 0]].map(([name, rin, ratio, broken], j) => {
+      const rnd = Example.noise(900 + j), isLadder = name === 'Ladder', stretch = 1 + (j - 2) * 0.004; // aligned time = time x stretch
+      const bands = isLadder ? ladder.slice(1).map(([s, t]) => [s, t, 0.35, 14]) : [[1900, 42.6, 0.35, 62 * (1 - broken) ** 1.2], [3700, 49.6, 0.55, 78 * (1 - broken) ** 2]].filter((b) => b[3] > 1);
+      const all = [[25, 22.5, 0.25, 20], ...bands];
+      const y = Array.from({ length: n }, (_, i) => { const t = (x0 + i * dx) * stretch; return all.reduce((a, [, c, w, h]) => a + h * Math.exp(-((t - c) ** 2) / (2 * w * w)), 0.1 + rnd() * 0.3) + (isLadder ? 0 : 17 * broken ** 0.7 * Math.exp(-((t - (41 - 11 * broken)) ** 2) / (2 * 4.2 ** 2))); });
+      const total = all.reduce((a, [, , w, h]) => a + w * h, 0);
+      const peaks = all.map(([, t, w, h], i) => `<PeakMolecular><MigrationTime>${t / stretch}</MigrationTime><AlignedMigrationTime>${t}</AlignedMigrationTime><FragmentSize>${i ? Math.round(Read.between(curve, t)) : 25}</FragmentSize><Height>${h.toFixed(2)}</Height><Concentration>${i ? (h * w * 4).toFixed(1) : 0}</Concentration><Molarity>0</Molarity><PercentTotal>${(100 * w * h / total).toFixed(1)}</PercentTotal><Observations>${i ? '' : 'Lower Marker'}</Observations><AlignedStartTime>${t - 3 * w}</AlignedStartTime><AlignedEndTime>${t + 3 * w}</AlignedEndTime></PeakMolecular>`).join('');
+      const channel = (tag, inner) => `<${tag}><Channel key="1">${inner}</Channel></${tag}>`;
+      return `<Sample><HasData>true</HasData><Category>${isLadder ? 'Ladder' : 'Sample'}</Category><Name>${name}</Name><WellNumber>${isLadder ? 13 : j + 1}</WellNumber><DAResultStructures>${channel('DARIntegrator', `<PeaksMolecular>${peaks}</PeaksMolecular>`)}${channel('DARStandardCurve', `<LadderPeaks>${ladder.map(([s, t]) => `<LadderPeak><MigrationTime>${t}</MigrationTime><FragmentSize>${s}</FragmentSize></LadderPeak>`).join('')}</LadderPeaks>`)}${rin === null ? '' : channel('DARRIN', `<RIN>${rin}</RIN>`) + channel('DARFragment', `<rRNARatio>${ratio}</rRNARatio>`)}${channel('DARConcentration', `<TotalConcentration>${isLadder ? 150 : 180 - j * 7}</TotalConcentration>`)}</DAResultStructures><DASignals><DetectorChannels><Channel><SignalData><ChannelID>RedFluorescence</ChannelID><XStartAligned>${x0 * stretch}</XStartAligned><XStepAligned>${dx * stretch}</XStepAligned><NumberOfSamples>${n}</NumberOfSamples><ProcessedSignal>${base64(y)}</ProcessedSignal></SignalData></Channel></DetectorChannels></DASignals></Sample>`;
+    });
+    return [['Example RNA.xml', `<Chipset><Chips><Chip><AssayHeader><Title>Eukaryote Total RNA Nano</Title></AssayHeader><ChipInformation><CreationDate>2026-03-04T14:20:00.000</CreationDate></ChipInformation><AssayBody><DAAssaySetpoints><DAMAssayInfoMolecular><SizeUnit>nt</SizeUnit><ConcentrationUnit>ng/µl</ConcentrationUnit></DAMAssayInfoMolecular></DAAssaySetpoints></AssayBody><Files><File><Samples>${lanes.join('')}</Samples></File></Files></Chip></Chips></Chipset>`]];
+  },
+  files: () => [...Example.tapestation(), ...Example.bioanalyzer()].map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text) })),
+};
+globalThis.Example = Example;
+</script>
+<script>
+'use strict';
+globalThis.TEXT = {
+  nl: {
+    app: 'Fragmentlezer', choose: 'Bestanden openen', startTitle: 'De gel en de grafiek op één hoogte',
+    startText: 'Open de export van een Bioanalyzer, TapeStation of Fragment Analyzer. Elke band in de gel staat precies naast zijn piek.',
+    example: 'Open het voorbeeld', privacy: 'Je bestanden blijven op je eigen computer.',
+    whichTitle: 'Welke bestanden heb je nodig?',
+    which: ['Bioanalyzer: het XML-bestand uit 2100 Expert, of alle CSV-bestanden van de chip samen.', 'TapeStation: het XML-bestand én het bestand dat eindigt op _Electropherogram.csv.', 'Fragment Analyzer, Femto Pulse of ZAG: de CSV-bestanden uit ProSize, los of als zip.'],
+    run: 'Run', lanes: 'Banen', gelLabel: 'Gel van {name} met {n} banen', traceLabel: 'Signaal van de gekozen banen',
+    pick: 'Klik op een baan om de grafiek te zien.', pickMax: 'Je kunt zes banen tegelijk vergelijken. Zet er eerst een uit.',
+    scale: 'Schaal', scale_lane: 'Per baan', scale_run: 'Hele run gelijk', contrast: 'Zwakke banden', none: 'Kies geen',
+    regionTitle: 'Gebied', from: 'Van', to: 'Tot', regionClear: 'Wis', zoom: 'Zoom in', whole: 'Hele gel',
+    regionHelp: 'Sleep over de grafiek, of typ twee maten.', regionBad: 'Vul bij Van een kleinere maat in dan bij Tot, binnen {a} tot {b} {unit}.',
+    above: 'In {names} ligt een deel van het signaal boven de grootste ladderband. In tests week de berekening van een gebied dan ver af van ProSize, dus die blijft hier leeg. Gebruik de gebieden uit het bestand.',
+    samplesTitle: 'Monsters', peaksTitle: 'Pieken', peaksNone: 'Kies een baan om de pieken te zien.', peaksEmpty: 'Het bestand noemt geen pieken voor deze banen.',
+    well: 'Well', name: 'Naam', conc: 'Concentratie', ratio: '28S/18S', ratioPro: '23S/16S', main: 'Hoogste piek', dv200: 'DV200', share: 'Aandeel gebied', mean: 'Gemiddelde maat', cv: 'Spreiding (CV)', note: 'Opmerking', show: 'Toon {name}',
+    size: 'Maat', molarity: 'Molariteit', pct: '% van totaal', height: 'Hoogte', lower: 'Onderste marker', upper: 'Bovenste marker', reportTitle: 'Gebieden uit het bestand', region: 'Gebied',
+    own: 'Zelf berekend', ownNote: 'Kolommen met een punt (•) zijn door dit programma berekend. De andere getallen komen uit het bestand.',
+    saveTitle: 'Opslaan', figBoth: 'Gel en grafiek', figLying: 'Alleen de grafiek, liggend', samplesCsv: 'Monsters (CSV)', peaksCsv: 'Alle pieken (CSV)', signalCsv: 'Signaal van gekozen banen (CSV)', figure: 'Figuur',
+    axisSize: 'Maat ({unit})', axisPos: 'Positie', axisSignal: 'Signaal (relatief)', position: 'Positie', signal: 'Signaal', read: '{lane}: {size}, signaal {v}', noSize: 'buiten de ladder',
+    opened: '{n} runs geopend.', opened1: '{name} is geopend.', nothing: 'Geen leesbare run gevonden.',
+    whyXad: '{name}: een .xad-bestand is alleen te lezen met 2100 Expert. Kies daar File, Export en dan XML.', whyTape: '{name}: dit is het eigen bestand van de TapeStation. Exporteer in TapeStation Analysis de XML en de electropherogram-CSV.',
+    whyOther: '{name}: dit bestand hoort niet bij een bekende export.', whyBroken: '{name}: dit bestand is beschadigd of onvolledig.', whyNoSignal: '{name}: hier ontbreekt het bestand Electropherogram.csv.',
+    w_ladderFromPeaks: 'Er zit geen ladder bij. De maten zijn afgeleid van de pieken in het resultatenbestand.', w_noResults: 'Open ook het bestand dat eindigt op _Results.csv. Zonder dat bestand zijn er geen maten en pieken.',
+    w_notAligned: 'Een deel van de banen is niet op de markers uitgelijnd. Zet in 2100 Expert de uitlijning aan en exporteer opnieuw.', w_alignedCsv: 'Deze CSV is uitgelijnd geëxporteerd. Daardoor zijn er geen maten. Exporteer opnieuw zonder uitlijning.',
+    w_noXml: 'Open ook het XML-bestand van deze run. Zonder dat bestand zijn er geen maten en pieken.', w_noSignal: 'Open ook het bestand dat eindigt op _Electropherogram.csv. Zonder dat bestand is er geen gel.',
+    w_noLadder: 'Er is geen ladder gevonden, dus er zijn geen maten.', w_noMarker: 'In {names} is geen marker gevonden. Die banen zijn niet uitgelijnd en krijgen geen maten.',
+    w_noCalibration: 'Open ook het bestand Size Calibration.csv. Zonder dat bestand zijn er geen maten.', w_peakLayout: 'De piekentabel heeft een andere indeling. Exporteer hem uit ProSize in de vorm "Alternate".',
+    limits: ['Pieken, concentraties, RIN, DIN en de andere kwaliteitsgetallen komen uit het bestand. Dit programma zoekt zelf geen pieken.', 'Het aandeel, de gemiddelde maat en DV200 berekent dit programma zelf. Ze lijken op de getallen van de software, maar zijn niet precies gelijk. Neem voor een verslag de gebieden uit het bestand, als die er zijn.', 'Bij de TapeStation wijkt de afgelezen maat meestal minder dan 1% af, en bij High Sensitivity RNA meestal 1 tot 7%.', 'Op de schaal Per baan kun je de sterkte van banden in verschillende banen niet vergelijken. Kies daarvoor Hele run gelijk.', 'Boven de grootste ladderband staan geen maten.'],
+  },
+  en: {
+    app: 'Electrophoresis viewer', choose: 'Open files', startTitle: 'The gel and the trace, level with each other',
+    startText: 'Open the export of a Bioanalyzer, TapeStation or Fragment Analyzer. Every band in the gel sits exactly beside its peak.',
+    example: 'Open the example', privacy: 'Your files stay on your own computer.',
+    whichTitle: 'Which files do you need?',
+    which: ['Bioanalyzer: the XML file from 2100 Expert, or all CSV files of the chip together.', 'TapeStation: the XML file and the file that ends in _Electropherogram.csv.', 'Fragment Analyzer, Femto Pulse or ZAG: the CSV files from ProSize, loose or as a zip.'],
+    run: 'Run', lanes: 'Lanes', gelLabel: 'Gel of {name} with {n} lanes', traceLabel: 'Signal of the chosen lanes',
+    pick: 'Click a lane to see its trace.', pickMax: 'You can compare six lanes at a time. Turn one off first.',
+    scale: 'Scale', scale_lane: 'Per lane', scale_run: 'Same for the whole run', contrast: 'Faint bands', none: 'Choose none',
+    regionTitle: 'Region', from: 'From', to: 'To', regionClear: 'Remove', zoom: 'Zoom in', whole: 'Whole gel',
+    regionHelp: 'Drag over the trace, or type two sizes.', regionBad: 'Enter a smaller size for From than for To, within {a} to {b} {unit}.',
+    above: 'In {names}, part of the signal lies above the largest ladder band. In tests, a calculated region was then far from ProSize, so it is left empty here. Use the regions from the file.',
+    samplesTitle: 'Samples', peaksTitle: 'Peaks', peaksNone: 'Choose a lane to see its peaks.', peaksEmpty: 'The file lists no peaks for these lanes.',
+    well: 'Well', name: 'Name', conc: 'Concentration', ratio: '28S/18S', ratioPro: '23S/16S', main: 'Highest peak', dv200: 'DV200', share: 'Share of region', mean: 'Mean size', cv: 'Spread (CV)', note: 'Note', show: 'Show {name}',
+    size: 'Size', molarity: 'Molarity', pct: '% of total', height: 'Height', lower: 'Lower marker', upper: 'Upper marker', reportTitle: 'Regions from the file', region: 'Region',
+    own: 'Calculated here', ownNote: 'Columns with a dot (•) are calculated by this program. The other numbers come from the file.',
+    saveTitle: 'Save', figBoth: 'Gel and trace', figLying: 'Trace only, horizontal', samplesCsv: 'Samples (CSV)', peaksCsv: 'All peaks (CSV)', signalCsv: 'Signal of chosen lanes (CSV)', figure: 'Figure',
+    axisSize: 'Size ({unit})', axisPos: 'Position', axisSignal: 'Signal (relative)', position: 'Position', signal: 'Signal', read: '{lane}: {size}, signal {v}', noSize: 'outside the ladder',
+    opened: '{n} runs open.', opened1: '{name} is open.', nothing: 'No readable run found.',
+    whyXad: '{name}: only 2100 Expert can read an .xad file. Choose File, Export and then XML there.', whyTape: "{name}: this is the TapeStation's own file. Export the XML and the electropherogram CSV in TapeStation Analysis.",
+    whyOther: '{name}: this file does not belong to a known export.', whyBroken: '{name}: this file is damaged or incomplete.', whyNoSignal: '{name}: the file Electropherogram.csv is missing here.',
+    w_ladderFromPeaks: 'There is no ladder. The sizes are derived from the peaks in the results file.', w_noResults: 'Also open the file that ends in _Results.csv. Without it there are no sizes and peaks.',
+    w_notAligned: 'Some lanes are not aligned to the markers. Turn on alignment in 2100 Expert and export again.', w_alignedCsv: 'This CSV was exported aligned, so there are no sizes. Export again without alignment.',
+    w_noXml: 'Also open the XML file of this run. Without it there are no sizes and peaks.', w_noSignal: 'Also open the file that ends in _Electropherogram.csv. Without it there is no gel.',
+    w_noLadder: 'No ladder was found, so there are no sizes.', w_noMarker: 'No marker was found in {names}. Those lanes are not aligned and get no sizes.',
+    w_noCalibration: 'Also open the file Size Calibration.csv. Without it there are no sizes.', w_peakLayout: 'The peak table has a different layout. Export it from ProSize in the "Alternate" format.',
+    limits: ['Peaks, concentrations, RIN, DIN and the other quality numbers come from the file. This program does not look for peaks itself.', 'The share, the mean size and DV200 are calculated by this program. They resemble the numbers of the software but are not exactly equal. For a report, use the regions from the file if there are any.', 'For the TapeStation, the size you read off is usually less than 1% out, and for High Sensitivity RNA usually 1 to 7%.', 'On the Per lane scale you cannot compare band strength between lanes. Choose Same for the whole run for that.', 'There are no sizes above the largest ladder band.'],
+  },
+};
+</script>
+<script>
+'use strict';
+// The screen. kit.js supplies $, el, t, num, download, onFiles, seal, recall and remember.
+let runs = [], current = 0, skipped = [], message = null, tooMany = false;
+let view = null; // per run: { chosen: Map(lane index -> colour slot), region: [from, to] in sizes, zoom: [a, b] in positions }
+let geometry = null;
+const HEAD = 132, HEIGHT = 440;
+const run = () => runs[current];
+const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches ? document.documentElement.dataset.theme !== 'light' : document.documentElement.dataset.theme === 'dark';
+const theme = () => (isDark() ? 'dark' : 'light');
+const contrast = () => 1.6 - 1.3 * $('contrast').value / 100; // exponent: lower shows fainter bands
+const label = (l) => [l.well, l.name].filter((v, i, a) => v && a.indexOf(v) === i).join(' ');
+const names = (list) => list.slice(0, 6).map(label).join(', ') + (list.length > 6 ? ` +${list.length - 6}` : '');
+const sig = (v) => (v === null || v === undefined ? '' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : Math.abs(v) >= 1 ? 2 : 4));
+const rinName = (r) => ({ Bioanalyzer: 'RIN', TapeStation: 'RINe' })[r.instrument] ?? 'RQN';
+const dinName = (r) => (r.instrument === 'TapeStation' ? 'DIN' : 'GQN');
+
+function pickRun(i) {
+  current = i;
+  const r = run();
+  view = r.view ??= { chosen: new Map(), region: null, zoom: null };
+  if (!r.view.begun) { r.view.begun = true; const first = r.lanes.findIndex((l) => !l.ladder && l.y); if (first >= 0) view.chosen.set(first, 0); }
+  $('from').value = view.region ? Math.round(view.region[0]) : ''; $('to').value = view.region ? Math.round(view.region[1]) : '';
+  tooMany = false;
+}
+function toggle(i) {
+  tooMany = false;
+  if (view.chosen.has(i)) view.chosen.delete(i);
+  else {
+    const slot = [0, 1, 2, 3, 4, 5].find((s) => ![...view.chosen.values()].includes(s));
+    if (slot === undefined) tooMany = true; else view.chosen.set(i, slot);
+  }
+  render();
+}
+
+// ---------- the numbers per lane, for the table and the CSV ----------
+function sampleColumns(r) {
+  const some = (f) => r.lanes.some((l) => { const v = f(l); return v !== null && v !== undefined && v !== ''; });
+  const top = (l) => l.peaks.filter((p) => !p.marker && (p.size || p.sizeText)).sort((a, b) => (b.height ?? 0) - (a.height ?? 0)).map((p) => p.size ?? p.sizeText)[0] ?? null;
+  const cols = [[t('conc') + (r.concUnit ? ` (${r.concUnit})` : ''), (l) => l.conc], [rinName(r), (l) => l.rin], [dinName(r), (l) => l.din], [/prok/i.test(r.assay) || r.lanes.some((l) => l.peaks.some((p) => /23S/.test(p.note))) ? t('ratioPro') : t('ratio'), (l) => l.ratio], [`${t('main')} (${r.unit})`, top, 0]].filter((c) => some(c[1]));
+  if (r.unit === 'nt') for (const l of r.lanes) l.dv200 ??= Calc.dv200(r, l);
+  if (r.unit === 'nt' && some((l) => l.dv200)) cols.push([`${t('dv200')} (%) •`, (l) => l.dv200, 1]);
+  if (view.region) {
+    const [a, b] = view.region, find = new Map(r.lanes.map((l) => [l, Calc.region(r, l, a, b)]));
+    // On these instruments the result was far from ProSize as soon as signal lay above the ladder, so it is left out.
+    if (r.instrument === 'Fragment Analyzer') { cols.above = r.lanes.filter((l) => find.get(l)?.above > 2); for (const l of cols.above) find.delete(l); }
+    if (r.lanes.some((l) => find.get(l))) cols.push([`${t('share')} (%) •`, (l) => find.get(l)?.pct ?? null, 1], [`${t('mean')} (${r.unit}) •`, (l) => find.get(l)?.mean ?? null, 0], [`${t('cv')} (%) •`, (l) => find.get(l)?.cv ?? null, 1]);
+  }
+  return cols;
+}
+const peakColumns = (r) => [[`${t('size')} (${r.unit})`, (p) => p.size ?? p.sizeText ?? null, 0], [`${t('conc')}${r.concUnit ? ` (${r.concUnit})` : ''}`, (p) => p.conc], [`${t('molarity')}${r.molUnit ? ` (${r.molUnit})` : ''}`, (p) => p.mol], [t('pct'), (p) => p.pct], [t('height'), (p) => p.height]].filter((c, i) => !i || r.lanes.some((l) => l.peaks.some((p) => c[1](p))));
+const peakNote = (p) => [p.marker && t(p.marker), p.note.replace(/^(Lower|Upper) Marker(; )?/, '')].filter(Boolean).join('; ');
+const cell = (v, digits) => el('td', { className: 'n' }, typeof v === 'string' ? v : digits === undefined ? sig(v) : v === null || v === undefined ? '' : num(v, digits));
+const headRow = (list) => el('thead', {}, el('tr', {}, ...list.map(([text, right]) => el('th', { scope: 'col', className: right ? 'n' : '' }, text))));
+const key = (slot) => { const e = el('span', { className: 'key' }); e.style.background = Figure.colors[theme()][slot]; return e; };
+
+function renderTables(r) {
+  const cols = sampleColumns(r), notes = r.lanes.some((l) => l.note);
+  const focus = document.activeElement?.dataset?.lane;
+  $('samples').replaceChildren(headRow([[t('well')], [t('name')], ...cols.map((c) => [c[0], true]), ...(notes ? [[t('note')]] : [])]), el('tbody', {}, ...r.lanes.map((l, i) => {
+    const on = view.chosen.has(i), box = el('input', { type: 'checkbox', checked: on, disabled: !l.y, onchange: () => toggle(i) });
+    box.dataset.lane = i;
+    box.setAttribute('aria-label', t('show', { name: label(l) }));
+    const mark = key(view.chosen.get(i) ?? 0);
+    if (!on) mark.style.visibility = 'hidden';
+    return el('tr', {}, el('td', {}, el('label', { className: 'lane' }, box, mark, l.well)), el('td', { className: 'name' }, l.name), ...cols.map((c) => cell(c[1](l), c[2])), ...(notes ? [el('td', { className: 'long' }, l.note)] : []));
+  })));
+  if (focus !== undefined) document.querySelector(`#samples [data-lane="${focus}"]`)?.focus();
+  $('ownNote').hidden = !cols.some((c) => c[0].includes('•'));
+  $('above').hidden = !cols.above?.length;
+  $('above').textContent = cols.above?.length ? t('above', { names: names(cols.above) }) : '';
+
+  const pc = peakColumns(r), rows = [...view.chosen].flatMap(([i, slot]) => r.lanes[i].peaks.map((p) => el('tr', {}, el('td', { className: 'name' }, key(slot), label(r.lanes[i])), ...pc.map((c) => cell(c[1](p), c[2])), el('td', {}, peakNote(p)))));
+  $('peaksBox').hidden = !rows.length;
+  $('peaksNone').hidden = !!rows.length;
+  $('peaksNone').textContent = view.chosen.size ? t('peaksEmpty') : t('peaksNone');
+  $('peaks').replaceChildren(headRow([[t('name')], ...pc.map((c) => [c[0], true]), [t('note')]]), el('tbody', {}, ...rows));
+
+  const found = [...view.chosen].flatMap(([i, slot]) => r.lanes[i].regions.map((g) => el('tr', {}, el('td', { className: 'name' }, key(slot), label(r.lanes[i])), el('td', {}, g.name), cell(g.from === null || g.to === null ? null : `${num(g.from, 0)} – ${num(g.to, 0)}`), cell(g.pct), cell(g.mean, 0), cell(g.conc), cell(g.mol))));
+  $('reportBox').hidden = !found.length;
+  $('report').replaceChildren(headRow([[t('name')], [t('region')], [`${t('size')} (${r.unit})`, true], [t('pct'), true], [`${t('mean')} (${r.unit})`, true], [`${t('conc')} (${r.concUnit})`, true], [`${t('molarity')} (${r.molUnit})`, true]]), el('tbody', {}, ...found));
+}
+
+// ---------- gel and traces ----------
+const regionPos = (r) => {
+  if (!view.region) return null;
+  const at = (s) => Read.posAt(r, {}, s);
+  const p = view.region.map(at);
+  return p.includes(null) ? null : p;
+};
+function options(r, th = theme()) {
+  const range = view.zoom ?? Figure.range(r), tops = Figure.tops(r, $('scale').value);
+  return { range, tops, height: HEIGHT, head: HEAD, chosen: view.chosen, theme: th, unit: r.unit, region: regionPos(r), image: Figure.gelImage(r, { range, tops, height: HEIGHT * 2, contrast: contrast(), theme: th }) };
+}
+function renderGel(r) {
+  const has = r.lanes.some((l) => l.y);
+  $('bench').hidden = $('controls').hidden = $('readout').hidden = !has;
+  for (const id of ['savePng', 'saveSvg', 'figKind', 'signalCsv']) $(id).disabled = !has;
+  if (!has) return;
+  const o = options(r), small = innerWidth <= 640, room = $('bench').clientWidth;
+  const w = Figure.laneWidth(r.lanes.length, small ? room * 0.46 - 60 : (room - 70) * 0.58), gelW = w * r.lanes.length + 46; // 46: the last slanted name
+  $('gel').innerHTML = Figure.wrap(gelW, HEAD + HEIGHT + 2, Figure.gel(r, { ...o, w }));
+  $('axis').innerHTML = Figure.wrap(small ? 50 : 58, HEAD + HEIGHT + 2, Figure.axis(r, { ...o, x: small ? 25 : 29 }));
+  const width = Math.max(100, $('trace').clientWidth);
+  $('trace').innerHTML = Figure.wrap(width, HEAD + HEIGHT + 2, Figure.traces(r, { ...o, x: 0, width }) + (view.chosen.size ? Figure.legend(r, view.chosen, { x: 4, y: HEAD - 16 - 17 * (view.chosen.size - 1), theme: o.theme, chars: Math.floor((width - 30) / 6.6) }) : ''));
+  for (const [id, text] of [['gel', t('gelLabel', { name: r.name, n: r.lanes.length })], ['trace', t('traceLabel')]]) { const s = $(id).firstChild; s.setAttribute('role', 'img'); s.setAttribute('aria-label', text); }
+  geometry = { w, range: o.range };
+}
+const posAtY = (clientY) => { const box = $('trace').getBoundingClientRect(), [a, b] = geometry.range; return Math.min(b, Math.max(a, a + (HEAD + HEIGHT - (clientY - box.top)) / HEIGHT * (b - a))); };
+const laneAtX = (clientX) => { const i = Math.floor((clientX - $('gel').getBoundingClientRect().left) / geometry.w); return run().lanes[i] ? i : -1; };
+const sizeText = (r, l, p) => { const s = Read.sizeAt(r, l, p); return s === null ? t('noSize') : `${num(s, 0)} ${r.unit}`; };
+function hover(e) {
+  if (!geometry || drag) return;
+  const r = run(), box = $('bench').getBoundingClientRect(), y = e.clientY, top = $('trace').getBoundingClientRect().top + HEAD;
+  const inside = y >= top && y <= top + HEIGHT;
+  $('laser').hidden = !inside;
+  if (!inside) return void renderReadout();
+  $('laser').style.top = `${y - box.top}px`;
+  const p = posAtY(y), i = $('gel').contains(e.target) ? laneAtX(e.clientX) : -1, list = i >= 0 ? [i] : [...view.chosen.keys()];
+  $('readout').textContent = list.map((k) => t('read', { lane: label(r.lanes[k]), size: r.lanes[k].aligned ? sizeText(r, r.lanes[k], p) : t('noSize'), v: sig(r.lanes[k].y ? r.lanes[k].y[Calc.index(r.lanes[k], p)] : null) })).join(' · ');
+}
+function renderReadout() { $('readout').textContent = tooMany ? t('pickMax') : t('pick'); }
+
+// ---------- region ----------
+let drag = null;
+const canSize = (r) => r.ladder.length > 1;
+function setRegion(a, b, write = true) {
+  view.region = [a, b];
+  if (write) { $('from').value = Math.round(a); $('to').value = Math.round(b); }
+}
+function typedRegion() {
+  const r = run(), a = Kit.number($('from').value), b = Kit.number($('to').value), min = r.ladder[0]?.size, max = r.ladder.at(-1)?.size;
+  const empty = !$('from').value.trim() && !$('to').value.trim(), good = a !== null && b !== null && a < b && a >= min && b <= max;
+  view.region = good ? [a, b] : null;
+  view.bad = !good && !empty && $('from').value.trim() !== '' && $('to').value.trim() !== '';
+  render();
+}
+$('trace').addEventListener('pointerdown', (e) => {
+  if (e.button || e.pointerType === 'touch' || !canSize(run())) return; // on a touch screen dragging scrolls; type the sizes there
+  drag = { from: posAtY(e.clientY) };
+  $('trace').setPointerCapture(e.pointerId);
+});
+$('trace').addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const r = run(), c = r.ladder, keep = (p) => Math.min(c.at(-1).pos, Math.max(c[0].pos, p)), [a, b] = [drag.from, posAtY(e.clientY)].map(keep).sort((x, y) => x - y);
+  if (Math.abs(b - a) < (geometry.range[1] - geometry.range[0]) / 100) return;
+  setRegion(Read.sizeAt(r, {}, a), Read.sizeAt(r, {}, b));
+  view.bad = false;
+  $('laser').hidden = true;
+  renderGel(r);
+});
+addEventListener('pointerup', () => { if (drag) { drag = null; render(); } });
+
+// ---------- everything ----------
+function render() {
+  const r = run();
+  $('start').hidden = !!r || skipped.length > 0;
+  $('work').hidden = !r;
+  $('clear').disabled = !r && !skipped.length;
+  $('which').replaceChildren(...TEXT[lang].which.map((x) => el('li', {}, x)));
+  $('status').textContent = message ? t(...message) : '';
+  const lines = [...skipped.map((s) => t(s.why, { name: s.name })), ...(r ? r.warnings.map((w) => t('w_' + w, { names: names(r.lanes.filter((l) => !l.aligned)) })) : [])];
+  $('notes').hidden = !lines.length;
+  $('notes').replaceChildren(...lines.map((x) => el('li', {}, x)));
+  $('runBox').hidden = runs.length < 2;
+  $('run').replaceChildren(...runs.map((x, i) => el('option', { value: i, selected: i === current }, x.name)));
+  if (!r) return;
+  $('meta').textContent = [r.instrument, r.assay, r.date, `${num(r.lanes.length)} ${t('lanes').toLowerCase()}`].filter(Boolean).join(' · ');
+  const keep = (id, list) => { const v = $(id).value || list[0][0]; $(id).replaceChildren(...list.map(([value, text]) => el('option', { value, selected: value === v }, text))); };
+  keep('scale', [['lane', t('scale_lane')], ['run', t('scale_run')]]);
+  keep('figKind', [['both', t('figBoth')], ['lying', t('figLying')]]);
+  const sized = canSize(r);
+  for (const id of ['from', 'to']) { $(id).disabled = !sized; $(id).setAttribute('aria-invalid', !!view.bad); }
+  $('zoom').disabled = !view.region;
+  $('regionClear').disabled = !view.region && !view.bad;
+  $('whole').hidden = !view.zoom;
+  $('regionHelp').textContent = view.bad ? t('regionBad', { a: num(r.ladder[0].size, 0), b: num(r.ladder.at(-1).size, 0), unit: r.unit }) : t('regionHelp');
+  $('regionHelp').className = view.bad ? 'warn' : 'dim';
+  $('none').disabled = !view.chosen.size;
+  renderGel(r);
+  if (!view.chosen.size) $('signalCsv').disabled = true;
+  renderTables(r);
+  renderReadout();
+}
+async function open(list) {
+  const got = await Read.files(list), before = runs.length;
+  for (const r of got.runs) { const old = runs.findIndex((x) => x.name === r.name && x.instrument === r.instrument); if (old >= 0) runs[old] = r; else runs.push(r); }
+  skipped = got.skipped;
+  if (got.runs.length) { pickRun(runs.indexOf(got.runs[0])); message = got.runs.length === 1 ? ['opened1', { name: got.runs[0].name }] : ['opened', { n: got.runs.length }]; } else { message = ['nothing']; if (before) pickRun(current); }
+  render();
+}
+// Files that belong together may be opened one after the other: earlier halves are kept and read again.
+let kept = [];
+async function openFiles(files) {
+  const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+  const incomplete = runs.some((r) => r.warnings.some((w) => /^(noXml|noSignal|noResults|ladderFromPeaks|noCalibration)$/.test(w))) || skipped.some((s) => s.why === 'whyNoSignal');
+  const fresh = new Set(list.map((f) => f.name));
+  kept = incomplete ? [...kept.filter((f) => !fresh.has(f.name)), ...list] : list;
+  if (incomplete) runs = runs.filter((r) => !r.warnings.some((w) => /^(noXml|noSignal|noResults|ladderFromPeaks|noCalibration)$/.test(w)));
+  await open(kept);
+}
+$('example').onclick = () => open(Example.files());
+$('run').onchange = () => { pickRun(+$('run').value); render(); };
+$('scale').onchange = render;
+$('contrast').oninput = () => renderGel(run());
+$('from').onchange = $('to').onchange = typedRegion;
+$('zoom').onclick = () => { const p = regionPos(run()); if (p) view.zoom = p; render(); };
+$('whole').onclick = () => { view.zoom = null; render(); };
+$('regionClear').onclick = () => { view.region = null; view.bad = false; $('from').value = $('to').value = ''; render(); };
+$('none').onclick = () => { view.chosen.clear(); render(); };
+$('gel').onclick = (e) => { const i = laneAtX(e.clientX); if (i >= 0) toggle(i); };
+$('bench').addEventListener('pointermove', hover);
+$('bench').addEventListener('pointerleave', () => { $('laser').hidden = true; if (run()) renderReadout(); });
+addEventListener('resize', () => { if (run()) renderGel(run()); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (run()) render(); });
+$('theme').addEventListener('change', () => { if (run()) render(); });
+
+// ---------- saving ----------
+const fileName = (ending) => `${run().name.replace(/[\\/:*?"<>|]+/g, '-')}${ending}`;
+function figure() {
+  const r = run(), o = { ...options(r, 'light'), sizeText: t('axisSize', { unit: r.unit }), posText: t('axisPos'), signalText: t('axisSignal') };
+  return $('figKind').value === 'lying' ? Figure.lying(r, o) : Figure.both(r, o);
+}
+$('saveSvg').onclick = () => download(fileName('.svg'), figure(), 'image/svg+xml');
+$('savePng').onclick = async () => {
+  const svg = figure(), img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const canvas = el('canvas', { width: img.width * 3, height: img.height * 3 });
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob((b) => download(fileName('.png'), b, 'image/png'));
+};
+$('samplesCsv').onclick = () => { const r = run(), cols = sampleColumns(r); download(fileName(' samples.csv'), Kit.toCsv([[t('well'), t('name'), ...cols.map((c) => c[0]), t('note')], ...r.lanes.map((l) => [l.well, l.name, ...cols.map((c) => c[1](l)), l.note])], lang)); };
+$('peaksCsv').onclick = () => { const r = run(), cols = peakColumns(r); download(fileName(' peaks.csv'), Kit.toCsv([[t('well'), t('name'), ...cols.map((c) => c[0]), t('note')], ...r.lanes.flatMap((l) => l.peaks.map((p) => [l.well, l.name, ...cols.map((c) => c[1](p)), peakNote(p)]))], lang)); };
+$('signalCsv').onclick = () => {
+  const r = run(), rows = [[t('well'), t('name'), t('position'), `${t('size')} (${r.unit})`, t('signal')]];
+  for (const i of view.chosen.keys()) { const l = r.lanes[i]; l.pos.forEach((p, k) => rows.push([l.well, l.name, +p.toFixed(5), l.aligned && canSize(r) ? ((s) => (s === null ? null : +s.toFixed(1)))(Read.sizeAt(r, l, p)) : null, +l.y[k].toPrecision(7)])); }
+  download(fileName(' signal.csv'), Kit.toCsv(rows, lang));
+};
+onFiles(openFiles);
+start();
+</script>
+</body>
+</html>
